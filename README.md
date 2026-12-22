@@ -40,6 +40,16 @@ Cerebros locales que ofrece el instalador (CPU, sin GPU). El menú indica cuále
 
 Cualquier otro modelo de Ollama sirve: cambia `ollama_modelo` en `config.toml`. El cerebro local solo conversa; no ejecuta acciones en la PC.
 
+## Enlazar con otro bot de Orca
+
+POORZYR puede hablarle a cualquier chat de Orca, no solo a VALZYR, y toma el nombre de ese bot:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File instalar.ps1 -Version poorzyr -Cerebro orca -Bot Beetlejuice
+```
+
+Con `[escucha] nombre = ""`, al arrancar se llama como el chat enlazado (`[orca] sesion` o `titulo`), así que se le habla con «Beetlejuice, …». `[escucha] alias` lista cómo oye mal el motor ese nombre: Parakeet entiende «Beetlejuice» como «Vital Use» o «V Telchus», y el instalador ya los incluye. Con `[orca] esperar_respuesta_s` (120 por defecto en POORZYR), espera la respuesta del bot y la dice con la voz de Windows.
+
 ## Modos de escucha
 
 - **Pasivo:** si la frase no empieza con el nombre («VALZYR, …»), no hace nada. No envía, no guarda y no responde.

@@ -35,8 +35,11 @@ class Config:
     tamano_ventana: int
     cabeza: str
     escala: float = 1.0
-    # Escucha: el nombre que activa el modo activo.
+    # Escucha: el nombre que activa el modo activo («» = el del bot de Orca enlazado) y cómo lo oye mal el motor.
     nombre: str = "VALZYR"
+    alias: tuple[str, ...] = ()
+    # Orca: segundos que espera la respuesta del bot para decirla en voz alta (0 = no espera).
+    orca_espera_respuesta_s: float = 0.0
     # Oído: «gpu» (VALZYR), «cpu» (POORZYR) o «auto»; hilos 0 = los que elija el motor.
     dispositivo_voz: str = "gpu"
     hilos: int = 0
@@ -98,13 +101,15 @@ def cargar(ruta: Path = RAIZ / "config.toml") -> Config:
         contexto=whisper.get("contexto", ""),
         correcciones=datos.get("correcciones", {}),
         sesion=orca.get("sesion", ""),
-        titulo=orca.get("titulo", "VALZYR"),
+        titulo=orca.get("titulo", ""),
         exigir_nombre=escucha.get("exigir_nombre", orca.get("exigir_nombre", True)),
         ejecutable=orca.get("ejecutable", ""),
         tamano_ventana=int(ventana["tamano"]),
         cabeza=cabeza,
         escala=float(ventana.get("escala", 1.0)),
-        nombre=escucha.get("nombre", orca.get("titulo", "VALZYR")),
+        nombre=escucha.get("nombre", orca.get("titulo", "")),
+        alias=tuple(escucha.get("alias", ())),
+        orca_espera_respuesta_s=float(orca.get("esperar_respuesta_s", 0)),
         dispositivo_voz=_una_de(whisper.get("dispositivo", "gpu"), DISPOSITIVOS, "[whisper] dispositivo"),
         hilos=int(whisper.get("hilos", 0)),
         cerebro=_una_de(cerebro.get("tipo", "orca"), CEREBROS, "[cerebro] tipo"),

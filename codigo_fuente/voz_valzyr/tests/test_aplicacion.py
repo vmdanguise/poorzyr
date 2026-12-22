@@ -122,7 +122,7 @@ def orca(monkeypatch, tmp_path):
     entrega = EntregaOrca("orca_session_id:abc", "VALZYR", str(ejecutable))
     entrega.llamadas, entrega.respuestas = [], []
 
-    def llamar(*argumentos):
+    def llamar(*argumentos, espera=60):
         entrega.llamadas.append(argumentos)
         return entrega.respuestas.pop(0)
 
@@ -155,6 +155,36 @@ def test_envio_rechazado_no_se_reintenta(orca):
 
 def _lugar(tipo, *titulos):
     return {"ok": True, "result": {"kind": tipo, "places": [{"title": t} for t in titulos]}}
+
+
+def test_busca_el_chat_por_el_nombre_del_bot(monkeypatch, tmp_path):
+    ejecutable = tmp_path / "orca.exe"
+    ejecutable.touch()
+    chats = {"ok": True, "result": {"agents": [
+        {"orcaSessionId": "t1", "kind": "terminal", "title": "Beetlejuice"},
+        {"orcaSessionId": "b1", "kind": "chat", "title": "Beetlejuice"},
+        {"orcaSessionId": "v1", "kind": "chat", "title": "VALZYR"},
+    ]}}
+    monkeypatch.setattr(EntregaOrca, "_llamar", lambda self, *a, **k: chats)
+    assert EntregaOrca("", "beetlejuice", str(ejecutable)).sesion == "orca_session_id:b1"
+    with pytest.raises(ErrorEntrega, match="Chats abiertos: Beetlejuice, VALZYR"):
+        EntregaOrca("", "Otro", str(ejecutable))
+
+
+def test_toma_el_nombre_del_chat_de_la_sesion(monkeypatch, tmp_path):
+    ejecutable = tmp_path / "orca.exe"
+    ejecutable.touch()
+    monkeypatch.setattr(EntregaOrca, "_llamar", lambda self, *a, **k: _lugar("chat", "Beetlejuice"))
+    assert EntregaOrca("orca_session_id:b1", "", str(ejecutable)).titulo == "Beetlejuice"
+
+
+def test_espera_y_devuelve_la_respuesta_del_bot(orca):
+    orca._espera = 60
+    aceptado = {"ok": True, "result": {"status": "accepted", "requestId": "r1"}}
+    leido = {"ok": True, "result": {"entries": [{"role": "user", "text": "hola"}, {"role": "assistant", "text": "¡Hola!"}]}}
+    orca.respuestas = [aceptado, {"ok": True, "result": {"status": "done"}}, leido]
+    assert orca.entregar("hola") == "¡Hola!"
+    assert orca.llamadas[1][:3] == ("agent", "wait", "r1")
 
 
 def test_comprobar_acepta_solo_el_chat_esperado(orca):

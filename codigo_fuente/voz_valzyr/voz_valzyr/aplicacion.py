@@ -135,7 +135,7 @@ class Aplicacion:
 
     def _terminar_frase(self, texto: str) -> None:
         if self._config.exigir_nombre:
-            nombrado = desde_nombre(texto, self._config.nombre)
+            nombrado = desde_nombre(texto, self._config.nombre, self._config.alias)
             if nombrado is None:
                 self._ignorar(texto)  # modo pasivo: no hace nada
                 return

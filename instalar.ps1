@@ -1,6 +1,8 @@
-# Instalador de VALZYR / POORZYR.
+﻿# Instalador de VALZYR / POORZYR.
 #   Con menú:        powershell -ExecutionPolicy Bypass -File instalar.ps1
 #   Sin preguntas:   powershell -ExecutionPolicy Bypass -File instalar.ps1 -Version poorzyr -Oido parakeet -Cerebro ollama -ModeloLLM qwen3.5:4b -Voz windows -Interfaz simple -Destino C:\POORZYR
+#   Enlazado a un bot de Orca (el asistente toma su nombre):
+#                    powershell -ExecutionPolicy Bypass -File instalar.ps1 -Version poorzyr -Cerebro orca -Bot Beetlejuice
 param(
     [ValidateSet('', 'valzyr', 'poorzyr')][string]$Version = '',
     [string]$Destino = '',
@@ -10,7 +12,9 @@ param(
     [ValidateSet('', 'windows', 'ninguna')][string]$Voz = '',
     [ValidateSet('', 'simple', 'consola')][string]$Interfaz = '',
     [string]$Nombre = '',
+    [string]$Bot = '',
     [string]$SesionOrca = '',
+    [string[]]$Alias = @(),
     [switch]$SinDescargarLLM
 )
 $ErrorActionPreference = 'Stop'
@@ -135,7 +139,12 @@ if ($Version -eq 'valzyr') {
 
 # ------------------------------------------------------------------ POORZYR
 if (-not $Destino) { $Destino = 'C:\POORZYR' }
-if (-not $Nombre) { $Nombre = 'VALZYR' }
+
+# Cómo oye Parakeet algunos nombres en español (medido con la voz de Windows). Se pueden agregar más con -Alias.
+$aliasConocidos = @{
+    'beetlejuice' = @('Vital Use', 'Vital Yues', 'V Telchus', 'V Telius', 'Bitelchus', 'Bitelyus', 'Bitlejuice', 'Betelgeuse')
+    'valzyr'      = @('Valsir', 'Valzir', 'Balsir', 'Valcir', 'Balcir', 'Balzir')
+}
 
 if (-not $Oido) {
     $i = Elegir 'Oído (voz a texto, en CPU):' @(
@@ -180,9 +189,28 @@ if (-not $Interfaz) {
 }
 
 if ($Cerebro -eq 'orca' -and -not $SesionOrca) {
-    $SesionOrca = Read-Host 'ID del chat del bot en Orca (clic derecho en el chat > Copy Orca Session ID). Enter = completarlo luego'
-    if (-not $SesionOrca) { $SesionOrca = 'orca_session_id:REEMPLAZAR-POR-EL-ID-DEL-CHAT' }
+    $orca = Join-Path $env:LOCALAPPDATA 'Programs\orca\resources\bin\orca.exe'
+    $chats = @()
+    if (Test-Path $orca) {
+        $lista = (& $orca agent list --json 2>$null) -join "`n" | ConvertFrom-Json
+        if ($lista.ok) { $chats = @($lista.result.agents | Where-Object { $_.kind -eq 'chat' -and $_.title }) }
+    }
+    if (-not $Bot -and $chats.Count) {
+        $i = Elegir 'Bot de Orca al que se enlaza (el asistente se llamará como él):' @($chats | ForEach-Object { $_.title }) 1
+        $Bot = $chats[$i].title
+    }
+    if (-not $Bot) { $Bot = Read-Host 'Nombre del chat del bot en Orca (p. ej. Beetlejuice)' }
+    $elegido = @($chats | Where-Object { $_.title -eq $Bot })
+    if ($elegido.Count -eq 1) {
+        $SesionOrca = "orca_session_id:$($elegido[0].orcaSessionId)"
+        Write-Host "  Bot «$Bot» encontrado: $SesionOrca"
+    } else {
+        Write-Host "  No encontré un único chat «$Bot» abierto: se buscará por nombre al arrancar." -ForegroundColor Yellow
+    }
 }
+$nombreElegido = [bool]$Nombre
+if (-not $Nombre) { $Nombre = if ($Bot) { $Bot } else { 'VALZYR' } }
+$Alias = @($Alias) + @($aliasConocidos[$Nombre.ToLower()]) | Where-Object { $_ } | Select-Object -Unique
 
 Write-Host ''
 Write-Host "Instalando POORZYR en $Destino" -ForegroundColor Green
@@ -194,7 +222,12 @@ $rutaVad = Bajar $modelos['vad'] $carpetaModelos
 
 $plantilla = Get-Content -Raw -Encoding UTF8 (Join-Path $Destino 'config_poorzyr.toml')
 $valores = @{
-    '{{MODELO_OIDO}}' = $rutaOido; '{{MODELO_VAD}}' = $rutaVad; '{{NOMBRE}}' = $Nombre
+    '{{MODELO_OIDO}}' = $rutaOido; '{{MODELO_VAD}}' = $rutaVad
+    # Enlazado a Orca, el nombre queda vacío: se toma del bot al arrancar, así sigue al chat si cambia de nombre.
+    '{{NOMBRE}}' = $(if ($Cerebro -eq 'orca' -and -not $nombreElegido) { '' } else { $Nombre })
+    '{{NOMBRE_VISIBLE}}' = $Nombre
+    '{{TITULO_ORCA}}' = $(if ($Cerebro -eq 'orca') { $Bot } else { '' })
+    '{{ALIAS}}' = (($Alias | ForEach-Object { '"' + $_.Replace('"', '') + '"' }) -join ', ')
     '{{CEREBRO}}' = $Cerebro; '{{MODELO_LLM}}' = $(if ($Cerebro -eq 'ollama') { $ModeloLLM } else { '' })
     '{{SESION_ORCA}}' = $(if ($SesionOrca) { $SesionOrca } else { '' }); '{{VOZ}}' = $Voz; '{{INTERFAZ}}' = $Interfaz
 }

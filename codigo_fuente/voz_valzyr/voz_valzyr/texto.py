@@ -52,25 +52,35 @@ _ENTRADAS = set(
 _MAXIMO_ENTRADA = 3  # palabras
 
 
-def desde_nombre(texto: str, nombre: str) -> str | None:
+def desde_nombre(texto: str, nombre: str, alias: tuple[str, ...] = ()) -> str | None:
     """Devuelve el texto desde la primera oración que empieza nombrando a `nombre`, o None.
 
     «Mirá, ya anda. Balcir, abre Houdini.» -> «VALZYR, abre Houdini.»
+    `alias`: cómo lo oye mal el motor (p. ej. «Vital Use» por «Beetlejuice»); también cuentan como el nombre.
     """
-    buscado = _como_suena(nombre)
+    buscados = [_como_suena(re.sub(r"\W+", "", forma)) for forma in (nombre, *alias) if forma.strip()]
     inicios = [0] + [fin.end() for fin in re.finditer(r"[.!?…]+\s+", texto)]
     for inicio in inicios:
         palabras = list(re.finditer(r"\w+", texto[inicio:]))
         for i, palabra in enumerate(palabras[: _MAXIMO_ENTRADA + 1]):
-            final = None
-            if _distancia(_como_suena(palabra[0]), buscado) <= 1:
-                final = palabra.end()
-            elif i + 1 < len(palabras) and _como_suena(palabra[0] + palabras[i + 1][0]) == buscado:
-                final = palabras[i + 1].end()  # oído como dos palabras: «Val Sir»
+            final = _fin_del_nombre(palabras, i, buscados)
             if final is not None:
                 return texto[inicio : inicio + palabra.start()] + nombre + texto[inicio + final :]
             if sin_tildes(palabra[0]) not in _ENTRADAS:
                 break
+    return None
+
+
+def _fin_del_nombre(palabras: list[re.Match], i: int, buscados: list[str]) -> int | None:
+    """Si el nombre empieza en la palabra `i` (solo, o partido en hasta 3 palabras: «Val Sir»), dónde termina."""
+    for cuantas in (1, 2, 3):
+        if i + cuantas > len(palabras):
+            break
+        oido = _como_suena("".join(p[0] for p in palabras[i : i + cuantas]))
+        for buscado in buscados:
+            tolerancia = max(1, len(buscado) // 5) if cuantas == 1 else len(buscado) // 8
+            if _distancia(oido, buscado) <= tolerancia:
+                return palabras[i + cuantas - 1].end()
     return None
 
 

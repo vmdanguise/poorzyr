@@ -121,7 +121,9 @@ def test_vista_muestra_el_modo_pasivo_y_los_bloqueos(tmp_path):
 
 def test_plantilla_poorzyr_es_valida(tmp_path):
     texto = (RAIZ / "config_poorzyr.toml").read_text(encoding="utf-8")
-    for clave, valor in {"{{MODELO_OIDO}}": "a.gguf", "{{MODELO_VAD}}": "b.gguf", "{{NOMBRE}}": "VALZYR",
+    for clave, valor in {"{{MODELO_OIDO}}": "a.gguf", "{{MODELO_VAD}}": "b.gguf", "{{NOMBRE}}": "",
+                         "{{NOMBRE_VISIBLE}}": "Beetlejuice", "{{TITULO_ORCA}}": "Beetlejuice",
+                         "{{ALIAS}}": '"Vital Use", "Bitelchus"',
                          "{{CEREBRO}}": "ollama", "{{MODELO_LLM}}": "qwen3:4b", "{{SESION_ORCA}}": "",
                          "{{VOZ}}": "windows", "{{INTERFAZ}}": "consola"}.items():
         texto = texto.replace(clave, valor)
@@ -130,6 +132,55 @@ def test_plantilla_poorzyr_es_valida(tmp_path):
     config = cargar(ruta)
     assert (config.dispositivo_voz, config.cerebro, config.ollama_modelo) == ("cpu", "ollama", "qwen3:4b")
     assert (config.voz, config.interfaz, config.ollama_gpu) == ("windows", "consola", False)
+    assert (config.nombre, config.titulo, config.alias) == ("", "Beetlejuice", ("Vital Use", "Bitelchus"))
+    assert "{{" not in texto
+
+
+# --- Enlazado a un bot de Orca: se llama como él ---
+
+
+# Los mismos alias que pone instalar.ps1: salidas reales de Parakeet con «Beetlejuice» dicho en español.
+BEETLEJUICE = replace(CONFIG, nombre="Beetlejuice", alias=(
+    "Vital Use", "Vital Yues", "V Telchus", "V Telius", "Bitelchus", "Bitelyus", "Bitlejuice", "Betelgeuse",
+))
+
+
+@pytest.mark.parametrize("oido, esperado", [
+    ("Beetlejuice, abre Blender.", "Beetlejuice, abre Blender."),
+    ("Vital Use, abre el proyecto de Blender.", "Beetlejuice, abre el proyecto de Blender."),
+    ("Hola Vital Yues, ¿cómo estás?", "Hola Beetlejuice, ¿cómo estás?"),
+    ("V Telchus, ¿qué hora es?", "Beetlejuice, ¿qué hora es?"),
+    ("V Telius, revisa las texturas.", "Beetlejuice, revisa las texturas."),
+    ("Bítelchus, abre Maya.", "Beetlejuice, abre Maya."),
+])
+def test_beetlejuice_mal_oido_activa_el_modo_activo(tmp_path, oido, esperado):
+    cerebro = CerebroFalso()
+    app, _ = app_con(tmp_path, cerebro, BEETLEJUICE)
+    app._terminar_frase(oido)
+    assert cerebro.recibidos == [esperado]
+
+
+@pytest.mark.parametrize("oido", ["Che, ¿comemos?", "VALZYR, abre Maya.", "Vital es la textura.", "Bien, vamos."])
+def test_beetlejuice_lo_demas_es_modo_pasivo(tmp_path, oido):
+    cerebro = CerebroFalso()
+    app, _ = app_con(tmp_path, cerebro, BEETLEJUICE)
+    app._terminar_frase(oido)
+    assert cerebro.recibidos == [] and app.ultimo.tipo == "ignorado"
+
+
+def test_confirmar_con_el_nombre_del_bot(tmp_path):
+    cerebro = CerebroFalso()
+    app, voz = app_con(tmp_path, cerebro, BEETLEJUICE)
+    app._terminar_frase("Vital Use, borra todos los proyectos.")
+    assert "Beetlejuice, confirmo" in voz.dichos[0]
+    app._terminar_frase("Vital Use, confirmo.")
+    assert cerebro.recibidos == ["Beetlejuice, borra todos los proyectos."]
+
+
+def test_la_vista_usa_el_nombre_del_bot(tmp_path):
+    microfono = SimpleNamespace(conectado=True, silenciado=False, pausado=False)
+    app, _ = app_con(tmp_path, CerebroFalso(), BEETLEJUICE)
+    assert "BEETLEJUICE" in vista_actual(app, microfono, 0).titulo.upper()
 
 
 # --- Oído en CPU ---

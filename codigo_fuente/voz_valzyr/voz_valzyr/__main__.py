@@ -6,6 +6,7 @@ import sys
 import threading
 import wave
 from collections.abc import Iterator
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -22,7 +23,7 @@ def main() -> int:
         salida.reconfigure(encoding="utf-8", errors="replace")
     opciones = _leer_opciones()
     try:
-        config = cargar(opciones.config) if opciones.config else cargar()
+        config = _con_nombre_del_bot(cargar(opciones.config) if opciones.config else cargar())
         if opciones.comprobar:
             return _comprobar(config)
         if opciones.archivo:
@@ -50,15 +51,26 @@ def _leer_opciones() -> argparse.Namespace:
     return lector.parse_args()
 
 
+def _con_nombre_del_bot(config: Config) -> Config:
+    """Con `[escucha] nombre` vacío, el asistente se llama como el bot de Orca al que se enlaza (p. ej. «Beetlejuice»)."""
+    if config.nombre:
+        return config
+    if config.cerebro == "orca":
+        entrega = EntregaOrca(config.sesion, config.titulo, config.ejecutable)
+        print(f"Enlazado al bot de Orca «{entrega.titulo}» ({entrega.sesion}).")
+        return replace(config, nombre=entrega.titulo, titulo=entrega.titulo, sesion=entrega.sesion)
+    return replace(config, nombre=config.titulo or "VALZYR")
+
+
 def _crear_cerebro(config: Config):
     if config.cerebro == "ollama":
         from .cerebro import CerebroOllama
 
         return CerebroOllama(
             config.ollama_modelo, config.ollama_url, config.alma, config.ollama_turnos,
-            config.ollama_pensar, config.ollama_gpu, config.ollama_contexto,
+            config.ollama_pensar, config.ollama_gpu, config.ollama_contexto, nombre=config.nombre,
         )
-    return EntregaOrca(config.sesion, config.titulo, config.ejecutable)
+    return EntregaOrca(config.sesion, config.titulo, config.ejecutable, config.orca_espera_respuesta_s)
 
 
 def _escuchar(config: Config, enviar: bool) -> int:

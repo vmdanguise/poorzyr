@@ -15,7 +15,7 @@ from pathlib import Path
 from .entrega import ErrorEntrega
 
 PERSONALIDAD = (
-    "Eres VALZYR, el asistente personal y compañero digital de tu dueño. Le ayudas con environment art y props "
+    "Eres {nombre}, el asistente personal y compañero digital de tu dueño. Le ayudas con environment art y props "
     "para videojuegos, inteligencia artificial y Revit/BIM aplicado a arquitectura. Hablas en español, claro y cercano."
 )
 
@@ -48,6 +48,7 @@ class CerebroOllama:
         usar_gpu: bool = False,
         contexto_tokens: int = 2048,
         mantener: str = "10m",
+        nombre: str = "VALZYR",
     ):
         if not modelo:
             raise ErrorEntrega("Falta el modelo de Ollama: pon [cerebro] modelo en config.toml (p. ej. «qwen3.5:4b»).")
@@ -57,7 +58,7 @@ class CerebroOllama:
         self._pensar = pensar
         self._opciones = {"num_ctx": contexto_tokens} | ({} if usar_gpu else {"num_gpu": 0})
         self._mantener = mantener  # tras este tiempo sin uso, Ollama libera la RAM del modelo
-        personalidad = alma.read_text(encoding="utf-8").strip() if alma else PERSONALIDAD
+        personalidad = alma.read_text(encoding="utf-8").strip() if alma else PERSONALIDAD.format(nombre=nombre)
         self._sistema = f"{personalidad}\n\n{REGLAS}"
         self._historial: list[dict] = []
 

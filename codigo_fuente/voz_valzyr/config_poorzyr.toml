@@ -18,19 +18,14 @@ dispositivo = "cpu"               # POORZYR no usa GPU
 gpu = ""
 hilos = 4                         # deja núcleos libres para el resto de la PC
 idioma = "es"
-contexto = "Hola, {{NOMBRE}}."   # solo lo usa Whisper; Parakeet lo ignora
+contexto = "Hola, {{NOMBRE_VISIBLE}}."  # solo lo usa Whisper; Parakeet lo ignora
 
-[correcciones]
-Valsir = "{{NOMBRE}}"
-Valzir = "{{NOMBRE}}"
-Balsir = "{{NOMBRE}}"
-Valcir = "{{NOMBRE}}"
-Balcir = "{{NOMBRE}}"
-Balzir = "{{NOMBRE}}"
+[correcciones]                    # palabra mal oída = palabra correcta (en cualquier parte de la frase)
 
 [escucha]
-nombre = "{{NOMBRE}}"
-exigir_nombre = true              # modo pasivo hasta oír «{{NOMBRE}}, …»
+nombre = "{{NOMBRE}}"             # vacío = se llama como el bot de Orca enlazado ([orca] sesion o titulo)
+alias = [{{ALIAS}}]               # cómo oye mal el motor el nombre; cuentan como el nombre al inicio de la frase
+exigir_nombre = true              # modo pasivo hasta oír el nombre
 
 [cerebro]
 tipo = "{{CEREBRO}}"              # "ollama" (local, gratis) u "orca" (Claude en la nube)
@@ -43,9 +38,10 @@ contexto_tokens = 2048            # contexto corto = menos RAM
 alma = ""                         # vacío = personalidad corta incluida; o ruta a un SOUL.md
 
 [orca]
-sesion = "{{SESION_ORCA}}"
-titulo = "{{NOMBRE}}"
+sesion = "{{SESION_ORCA}}"        # ID del chat del bot; vacío = el chat que se llame como titulo
+titulo = "{{TITULO_ORCA}}"        # nombre del chat del bot en Orca; vacío = el del chat de sesion
 ejecutable = ""
+esperar_respuesta_s = 120         # espera la respuesta del bot y la dice en voz alta (0 = no esperar)
 
 [seguridad]
 guardia = true
