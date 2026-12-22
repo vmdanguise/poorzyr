@@ -30,6 +30,27 @@ def elegir_dispositivo(nombre: str) -> int | None:
     )
 
 
+_NO_SON_MICROFONOS = ("asignador", "mapper", "mezcla", "stereo mix", "controlador primario", "primary sound")
+
+
+def candidatos(nombre: str) -> list[int | None]:
+    """El micrófono pedido (o el predeterminado) y, de reserva, los demás micrófonos de MME.
+
+    Algunos headsets USB no abren en ningún formato hasta reconectarlos; así se sigue escuchando con otro.
+    """
+    primero = elegir_dispositivo(nombre)
+    reserva = [
+        i for i, d in enumerate(sd.query_devices())
+        if d["max_input_channels"] > 0 and d["hostapi"] == 0 and i != primero
+        and not any(n in d["name"].lower() for n in _NO_SON_MICROFONOS)
+    ]
+    return [primero, *reserva]
+
+
+def nombre_de(indice: int | None) -> str:
+    return sd.query_devices(indice, "input")["name"]
+
+
 class Microfono:
     """Pone cuadros de audio en `cuadros`. Silenciado, entrega ceros: la voz no pasa de aquí."""
 
@@ -39,6 +60,7 @@ class Microfono:
         self.silenciado = silenciado
         self.pausado = False  # mientras el programa habla, para no oírse a sí mismo
         self._dispositivo = dispositivo
+        self.nombre = ""  # el micrófono que se está usando de verdad
         self._ultimo = 0.0
         self._parar = threading.Event()
         self._hilo = threading.Thread(target=self._mantener_abierto, name="microfono", daemon=True)
@@ -58,17 +80,32 @@ class Microfono:
         mudo = self.silenciado or self.pausado
         self.cuadros.put(np.zeros(MUESTRAS_CUADRO, np.float32) if mudo else datos[:, 0].copy())
 
-    def _mantener_abierto(self) -> None:
-        while not self._parar.is_set():
+    def _abrir(self) -> sd.InputStream:
+        errores = []
+        for indice in candidatos(self._dispositivo):
             try:
-                with sd.InputStream(
+                flujo = sd.InputStream(
                     samplerate=FRECUENCIA,
                     blocksize=MUESTRAS_CUADRO,
                     channels=1,
                     dtype="float32",
-                    device=elegir_dispositivo(self._dispositivo),
+                    device=indice,
                     callback=self._recibir,
-                ):
+                )
+            except sd.PortAudioError as error:
+                errores.append(f"{nombre_de(indice)}: {error}")
+                continue
+            nombre = nombre_de(indice)
+            if errores and nombre != self.nombre:
+                print(f"[micrófono] no pude abrir el predeterminado ({errores[0]}). Uso: {nombre}", flush=True)
+            self.nombre = nombre
+            return flujo
+        raise RuntimeError("ningún micrófono abre. " + " | ".join(errores))
+
+    def _mantener_abierto(self) -> None:
+        while not self._parar.is_set():
+            try:
+                with self._abrir():
                     self._ultimo = time.monotonic()
                     self.conectado = True
                     while not self._parar.wait(0.5):

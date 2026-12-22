@@ -180,11 +180,20 @@ def _cargar_oido(config: Config):
 def _comprobar(config: Config) -> int:
     import sounddevice as sd
 
-    from .microfono import elegir_dispositivo
+    from .microfono import candidatos, nombre_de
 
-    indice = elegir_dispositivo(config.dispositivo)
-    sd.check_input_settings(device=indice, samplerate=FRECUENCIA, channels=1, dtype="float32")
-    print(f"Micrófono: {sd.query_devices(indice, 'input')['name']}")
+    fallidos = []
+    for indice in candidatos(config.dispositivo):
+        try:
+            sd.InputStream(device=indice, samplerate=FRECUENCIA, channels=1, dtype="float32").close()
+        except sd.PortAudioError:
+            fallidos.append(nombre_de(indice))
+            continue
+        aviso = f" (no abre: {', '.join(fallidos)}; desconéctalo y vuelve a conectarlo)" if fallidos else ""
+        print(f"Micrófono: {nombre_de(indice)}{aviso}")
+        break
+    else:
+        raise RuntimeError(f"Ningún micrófono abre: {', '.join(fallidos)}")
     _cargar_oido(config)
     print(f"Cerebro: {_crear_cerebro(config).comprobar()}")
     print(f"Voz de respuesta: {config.voz}. Interfaz: {config.interfaz}.")
