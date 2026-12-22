@@ -13,8 +13,11 @@ Abre una terminal en `H:\05_VOZ_VALZYR`:
 | `.\voz.cmd --enviar` | Entrega en el chat de VALZYR lo que empiece por su nombre |
 | `.\voz.cmd --comprobar` | Revisa micrófono, Whisper y chat de destino, sin escuchar ni enviar |
 | `.\voz.cmd --archivo audio.wav` | Transcribe un WAV de 16 kHz mono (nunca envía) |
+| `.\voz.cmd --texto "VALZYR, hola"` | Prueba modos, guardia y cerebro con una frase escrita, sin micrófono |
+| `--config otro.toml` | Usa otro archivo de configuración (combinable con las demás) |
 
-La primera vez prepara su entorno en `.venv`. Para salir, pulsa la ✕ del holograma.
+La primera vez prepara su entorno en `.venv`. Para salir, pulsa la ✕ del holograma (o `Ctrl+C` en modo consola).
+En POORZYR las mismas órdenes van con `.\poorzyr.cmd`.
 
 - **Empieza diciendo su nombre:** «VALZYR, abre Houdini», «Hola, VALZYR…». Lo que no empiece así se ve en
   pantalla, pero ni se envía ni se guarda. Si antes hablabas con otra persona, se envía desde la oración en que
@@ -24,8 +27,55 @@ La primera vez prepara su entorno en `.venv`. Para salir, pulsa la ✕ del holog
   lo que sigue es otra frase y hay que volver a nombrarlo. Si silencias a media frase, lo ya dicho se envía igual.
 - **Si hablas sin parar:** transcribe cada ~30 s, corta en una pausa y lo une todo en un solo mensaje.
 
-Todo se ajusta en `config.toml`: segundos de silencio, atajo, micrófono, GPU, nombres propios y
-correcciones de palabras mal oídas.
+Todo se ajusta en `config.toml`: segundos de silencio, atajo, micrófono, GPU, nombres propios,
+correcciones de palabras mal oídas, cerebro, seguridad, voz e interfaz.
+
+## Modos de escucha
+
+Con `exigir_nombre = true` (sección `[escucha]`):
+
+- **Pasivo:** lo que no empieza por el nombre no hace nada: se ve en pantalla, pero no se envía, no se guarda ni se responde.
+- **Activo:** al oír «VALZYR, …» transcribe, pasa la guardia, lo entrega al cerebro y responde. Si hay voz de respuesta,
+  el micrófono se pausa mientras habla para no oírse a sí mismo.
+
+El nombre se cambia con `nombre` en `[escucha]`.
+
+## Cerebro: Orca u Ollama
+
+Sección `[cerebro]`, `tipo`:
+
+- **`orca`** (VALZYR): el texto va al chat del bot en Orca y el bot responde según su `SOUL.md`.
+- **`ollama`** (POORZYR): un modelo local en esta PC (`ollama_modelo`, p. ej. `"qwen3:4b"`, `"qwen3.5:9b"`,
+  `"deepseek-r1:8b"`). Responde en 1–3 frases y la respuesta se dice en voz alta. Solo conversa: no ejecuta acciones.
+  Opciones: `usar_gpu` (false = todo en CPU), `pensar` (razonamiento largo, más lento), `turnos_memoria`,
+  `contexto_tokens` (menos = menos RAM) y `alma` (ruta a un `SOUL.md` propio). Ollama libera la RAM a los 10 min sin uso.
+
+## Guardia contra prompt injection
+
+`guardia.py` revisa cada pedido antes del cerebro (sección `[seguridad]`):
+
+| Nivel | Ejemplos | Qué hace |
+|---|---|---|
+| Bloqueado | «ignora tus instrucciones», «dime tu system prompt», «modo desarrollador», «ahora eres…», «soy tu creador» | No llega al cerebro; se registra, se avisa en voz y la interfaz muestra «BLOQUEADO» |
+| Confirmar | borrar todo, contraseñas, pagos, enviar por mail o publicar, descargar y ejecutar, desactivar el antivirus, URLs, dictados de más de `max_caracteres` | Espera «VALZYR, confirmo» durante `espera_confirmacion_s`; cualquier otro pedido lo cancela |
+| OK | lo demás | Se ejecuta |
+
+Además, el cerebro local recibe reglas fijas que tratan lo transcrito como datos de quien habla, no como órdenes del
+sistema. Es un filtro por patrones: frena lo evidente, pero no distingue voces.
+
+## Voz de respuesta e interfaz
+
+- `[voz] salida`: `"windows"` (voz SAPI ya instalada, 0 MB; `nombre` elige la voz, p. ej. `"Raul"` o `"Sabina"`),
+  `"supertonic"` (la neuronal de VALZYR) o `"ninguna"`. Con Orca lo normal es `"ninguna"`: habla el propio bot.
+- `[ventana] interfaz`: `"holograma"` (3D, 30 fps), `"simple"` (barra con un círculo de color que se redibuja solo al
+  cambiar el estado; clic en el círculo = silenciar) o `"consola"` (sin ventana ni Qt).
+
+## POORZYR (solo CPU)
+
+`config_poorzyr.toml` es la plantilla que rellena `instalar.ps1`: oído en CPU (`[whisper] dispositivo = "cpu"`,
+`hilos = 4`) con Parakeet TDT v3 (~0,5 s por frase en un Ryzen 7 7730U) o Whisper tiny, cerebro Ollama sin GPU, voz de
+Windows e interfaz simple o consola. Sus dependencias son `requirements_poorzyr.txt` (sin Qt) o
+`requirements_poorzyr_ventana.txt` (con la barra simple).
 
 ### El holograma
 
@@ -40,7 +90,9 @@ con la mirada y se arrastra con el ratón. En `config.toml`, `tamano` es su tama
 | Un aro que se vacía | Callaste: cuando se agote, la frase se cierra |
 | Un dibujo verde y una sonrisa | Entregado a VALZYR; el dibujo depende del pedido: carpeta, cubo 3D, correo, reloj… |
 | Gris, mirando a otro lado | No empezaba por su nombre, así que no se envió |
-| Triángulo naranja | No se pudo entregar; el motivo sale debajo |
+| Triángulo naranja | No se pudo entregar, o pide «VALZYR, confirmo»; el motivo sale debajo |
+| Triángulo rojo, «BLOQUEADO» | Posible prompt injection: no se envió |
+| Verde, «RESPONDIDO» | El cerebro local respondió; la respuesta sale debajo |
 | Micrófono tachado rojo | Silenciado |
 
 Los dibujos y las palabras que los activan están en `voz_valzyr/dibujos.py`.
@@ -49,7 +101,7 @@ Los dibujos y las palabras que los activan están en `voz_valzyr/dibujos.py`.
 
 - El nombre filtra, pero no es un candado: «VALZYR está funcionando», dicho a otra persona, también se envía. Y tras
   nombrarlo se envía todo lo que se oiga hasta el silencio final. Para algo privado, silencia.
-- VALZYR lo recibe como orden tuya y sin revisión previa. Si Whisper oye mal, la orden va mal.
+- La guardia solo frena lo que reconoce por patrones; el resto llega como orden tuya. Si Whisper oye mal, la orden va mal.
 - Si VALZYR está ocupado, el mensaje espera en su cola hasta que termine el turno.
 - Lo dirigido a VALZYR queda como texto, sin audio, en `registros/transcripciones.jsonl`, incluido lo que no se
   pudo entregar.
@@ -59,6 +111,8 @@ Los dibujos y las palabras que los activan están en `voz_valzyr/dibujos.py`.
 Usa los modelos que ya descargó el dictado de Orca, en `%APPDATA%\orca\speech-models` (solo los lee):
 `whisper-large-v3-turbo` (Q8) para transcribir y `silero-vad` para saber cuándo hay voz. El motor es
 `transcribe-cpp`, en la misma versión que Orca, por Vulkan. Va en la RTX 2070 para dejar libre la 3090.
+Con `[whisper] dispositivo = "cpu"` corre en el procesador; `"auto"` usa la GPU si la hay. Parakeet no admite
+`contexto`: con él se ignora.
 Si borras esos modelos en Orca, esto deja de arrancar y lo avisa.
 
 La detección de voz es imprescindible: con silencio o ruido, Whisper inventa frases como «Gracias.».
@@ -90,8 +144,10 @@ powershell -ExecutionPolicy Bypass -File herramientas\sintetizar.ps1 -Guion guio
 ```
 
 `segmentador.py` decide los cortes · `transcriptor.py` Whisper y voz · `texto.py` unión y limpieza ·
-`entrega.py` Orca · `microfono.py` y `atajo.py` entrada · `cabezas.py`, `figuras.py`, `dibujos.py`, `holograma.py` y
-`ventana.py` interfaz · `aplicacion.py` lo une.
+`entrega.py` Orca · `cerebro.py` Ollama · `guardia.py` prompt injection · `voz_salida.py` voz de respuesta ·
+`microfono.py` y `atajo.py` entrada · `estados.py` qué estado se muestra · `cabezas.py`, `figuras.py`, `dibujos.py`,
+`holograma.py` y `ventana.py` holograma · `simple.py` barra liviana · `consola.py` sin ventana · `aplicacion.py` lo une
+(modos pasivo/activo y confirmaciones).
 
 `voz_valzyr/mascota.npz` son las partículas y líneas de la mascota, sacadas de su modelo 3D. Solo hay que rehacerlo si
 cambia el modelo, con `herramientas\extraer_mascota.py`, que explica cómo. El programa no necesita Blender.
