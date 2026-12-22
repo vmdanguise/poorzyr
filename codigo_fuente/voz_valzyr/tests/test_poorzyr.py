@@ -142,6 +142,7 @@ def test_plantilla_poorzyr_es_valida(tmp_path):
 # Los mismos alias que pone instalar.ps1: salidas reales de Parakeet con «Beetlejuice» dicho en español.
 BEETLEJUICE = replace(CONFIG, nombre="Beetlejuice", alias=(
     "Vital Use", "Vital Yues", "V Telchus", "V Telius", "Bitelchus", "Bitelyus", "Bitlejuice", "Betelgeuse",
+    "Beat I just", "Brittel Juice", "Britel Juice", "Brittle Juice", "Vita",
 ))
 
 
@@ -152,6 +153,9 @@ BEETLEJUICE = replace(CONFIG, nombre="Beetlejuice", alias=(
     ("V Telchus, ¿qué hora es?", "Beetlejuice, ¿qué hora es?"),
     ("V Telius, revisa las texturas.", "Beetlejuice, revisa las texturas."),
     ("Bítelchus, abre Maya.", "Beetlejuice, abre Maya."),
+    ("Brittel Juice, abre Maya.", "Beetlejuice, abre Maya."),
+    ("Brittle juice, hola.", "Beetlejuice, hola."),
+    ("Vita, ¿qué hora es?", "Beetlejuice, ¿qué hora es?"),
 ])
 def test_beetlejuice_mal_oido_activa_el_modo_activo(tmp_path, oido, esperado):
     cerebro = CerebroFalso()
@@ -160,7 +164,8 @@ def test_beetlejuice_mal_oido_activa_el_modo_activo(tmp_path, oido, esperado):
     assert cerebro.recibidos == [esperado]
 
 
-@pytest.mark.parametrize("oido", ["Che, ¿comemos?", "VALZYR, abre Maya.", "Vital es la textura.", "Bien, vamos."])
+@pytest.mark.parametrize("oido", ["Che, ¿comemos?", "VALZYR, abre Maya.", "Vital es la textura.", "Bien, vamos.",
+                                  "Vida, ¿comemos?", "Visa, pagá vos."])
 def test_beetlejuice_lo_demas_es_modo_pasivo(tmp_path, oido):
     cerebro = CerebroFalso()
     app, _ = app_con(tmp_path, cerebro, BEETLEJUICE)

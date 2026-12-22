@@ -78,7 +78,10 @@ def _fin_del_nombre(palabras: list[re.Match], i: int, buscados: list[str]) -> in
             break
         oido = _como_suena("".join(p[0] for p in palabras[i : i + cuantas]))
         for buscado in buscados:
-            tolerancia = max(1, len(buscado) // 5) if cuantas == 1 else len(buscado) // 8
+            if cuantas > 1:
+                tolerancia = len(buscado) // 8
+            else:  # un alias corto («Vita») tiene que oírse exacto: si no, «Vida» o «Vital» también activan
+                tolerancia = 0 if len(buscado) <= 4 else max(1, len(buscado) // 5)
             if _distancia(oido, buscado) <= tolerancia:
                 return palabras[i + cuantas - 1].end()
     return None
