@@ -3,32 +3,19 @@
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
-
 import numpy as np
 from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QColor, QFont, QImage, QPainter, QPainterPath, QPen, QPolygonF, QRadialGradient
 
 from . import figuras
 from .cabezas import cabeza
+from .estados import Vista
 
 BARRAS = 72
 _VECINOS = np.arange(-3, 5, dtype=np.int32)  # píxeles a cada lado que ilumina una partícula
 _FOCO = np.array([-0.42, 0.62, 0.66])  # de dónde viene la luz que modela la cabeza con relieve
 _RUMBOS = np.linspace(0, 2 * np.pi, 120, endpoint=False)
 _RUMBOS = np.vstack([np.cos(_RUMBOS), np.sin(_RUMBOS)])
-
-
-@dataclass(frozen=True)
-class Vista:
-    """Lo que debe mostrar el holograma en este instante."""
-
-    titulo: str
-    color: str
-    icono: str = ""  # vacío = cabeza
-    ojos: str = "abiertos"  # abiertos, atentos, felices, apartados, cerrados
-    cuenta_atras: float | None = None  # 1 = acaba de callar, 0 = frase cerrada
-    trabajando: bool = False
 
 
 class Holograma:

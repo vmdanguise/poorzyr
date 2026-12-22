@@ -11,41 +11,14 @@ from PySide6.QtWidgets import QApplication, QWidget
 
 from . import dibujos
 from .aplicacion import Aplicacion
-from .holograma import Holograma, Vista, fuente
+from .estados import S_TEXTO as _S_TEXTO
+from .estados import Vista, vista_actual
+from .holograma import Holograma, fuente
 from .microfono import Microfono
 
-_CIAN, _VIOLETA, _VERDE = "#35dcff", "#7c8cff", "#3dffb0"
-_ROJO, _NARANJA, _GRIS = "#ff4a55", "#ffa02e", "#7d95a8"
-_S_IMAGEN, _S_RESULTADO, _S_IGNORADO, _S_TEXTO = 2.8, 4.4, 2.0, 12.0
 _ALTO_PIE = 104
 
-
-def vista_actual(app: Aplicacion, microfono: Microfono, ahora: float) -> Vista:
-    """Traduce el estado de la aplicación a lo que enseña el holograma."""
-    if not microfono.conectado:
-        return Vista("SIN MICRÓFONO · REINTENTANDO", _GRIS, ojos="cerrados")
-    if microfono.silenciado:
-        return Vista("MICRÓFONO SILENCIADO", _ROJO, icono=dibujos.SILENCIADO)
-    if app.en_frase:
-        restante = app.segundos_para_cerrar / app.segundos_silencio_fin
-        callado = restante < 1 - 0.4 / app.segundos_silencio_fin
-        titulo = f"PAUSA · CIERRO EN {app.segundos_para_cerrar:.0f} S" if callado else "TE ESCUCHO"
-        return Vista(titulo, _VIOLETA, ojos="atentos", cuenta_atras=restante if callado else None)
-    if app.ocupado:
-        return Vista("PROCESANDO", _VIOLETA, trabajando=True)
-
-    ultimo = app.ultimo
-    edad = ahora - ultimo.momento if ultimo else float("inf")
-    if ultimo and ultimo.tipo in ("entregado", "prueba") and edad < _S_RESULTADO:
-        titulo = "ENTREGADO A VALZYR" if ultimo.tipo == "entregado" else "PRUEBA · NO ENVIADO"
-        if edad < _S_IMAGEN:
-            return Vista(titulo, _VERDE, icono=dibujos.icono_para(ultimo.texto))
-        return Vista(titulo, _VERDE, ojos="felices")
-    if ultimo and ultimo.tipo == "error" and edad < _S_TEXTO:
-        return Vista("NO SE PUDO ENTREGAR", _NARANJA, icono=dibujos.AVISO)
-    if ultimo and ultimo.tipo == "ignorado" and edad < _S_IGNORADO:
-        return Vista("NO ERA PARA VALZYR", _GRIS, ojos="apartados")
-    return Vista("ESCUCHANDO", _CIAN)
+__all__ = ["Ventana", "vista_actual", "Vista"]
 
 
 class Ventana(QWidget):
@@ -62,7 +35,7 @@ class Ventana(QWidget):
         self._vista = vista_actual(app, microfono, time.monotonic())
         self._agarre: QPoint | None = None
 
-        self.setWindowTitle("Voz VALZYR")
+        self.setWindowTitle(f"Voz {app.nombre}")
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
         self.setMouseTracking(True)
@@ -136,10 +109,10 @@ class Ventana(QWidget):
         if self._microfono.silenciado:
             return f"{self._atajo} para volver a escuchar", QColor(170, 195, 210)
         if ultimo and time.monotonic() - ultimo.momento < _S_TEXTO:
-            texto = ultimo.texto if ultimo.tipo != "error" else ultimo.detalle
+            texto = ultimo.detalle if ultimo.tipo in ("error", "bloqueado", "confirmar", "respondido") else ultimo.texto
             atenuado = ultimo.tipo == "ignorado"
             return _recortar(texto, 130), QColor(140, 160, 175) if atenuado else QColor("white")
-        ayuda = "Di «VALZYR, …» y lo que necesites" if self._app.exige_nombre else "Habla cuando quieras"
+        ayuda = f"Di «{self._app.nombre}, …» y lo que necesites" if self._app.exige_nombre else "Habla cuando quieras"
         if not self._app.envia:
             ayuda = f"Modo prueba: no envía nada\n{ayuda}"
         return f"{ayuda}\n{self._atajo} para silenciar", QColor(140, 165, 182)

@@ -37,6 +37,7 @@ class Microfono:
         self.cuadros: queue.SimpleQueue[np.ndarray] = queue.SimpleQueue()
         self.conectado = False
         self.silenciado = silenciado
+        self.pausado = False  # mientras el programa habla, para no oírse a sí mismo
         self._dispositivo = dispositivo
         self._ultimo = 0.0
         self._parar = threading.Event()
@@ -54,7 +55,8 @@ class Microfono:
 
     def _recibir(self, datos: np.ndarray, _muestras, _tiempo, _estado) -> None:
         self._ultimo = time.monotonic()
-        self.cuadros.put(np.zeros(MUESTRAS_CUADRO, np.float32) if self.silenciado else datos[:, 0].copy())
+        mudo = self.silenciado or self.pausado
+        self.cuadros.put(np.zeros(MUESTRAS_CUADRO, np.float32) if mudo else datos[:, 0].copy())
 
     def _mantener_abierto(self) -> None:
         while not self._parar.is_set():

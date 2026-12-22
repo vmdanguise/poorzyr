@@ -1,0 +1,66 @@
+# Configuración de POORZYR, la versión económica de VALZYR: todo en el procesador, sin GPU.
+# El instalador (instalar.ps1) rellena las rutas y las opciones elegidas y la copia como config.toml.
+
+[microfono]
+dispositivo = ""
+atajo_silencio = "ctrl+alt+m"
+empezar_silenciado = false
+
+[segmentacion]
+silencio_fin_s = 2.0              # algo más corto: respuestas más ágiles
+trozo_s = 30.0
+
+[whisper]
+# Oído en CPU. Parakeet TDT v3 (~705 MB, muy preciso en español) o Whisper tiny (~46 MB, mínimo, menos preciso).
+modelo = '{{MODELO_OIDO}}'
+modelo_vad = '{{MODELO_VAD}}'
+dispositivo = "cpu"               # POORZYR no usa GPU
+gpu = ""
+hilos = 4                         # deja núcleos libres para el resto de la PC
+idioma = "es"
+contexto = "Hola, {{NOMBRE}}."   # solo lo usa Whisper; Parakeet lo ignora
+
+[correcciones]
+Valsir = "{{NOMBRE}}"
+Valzir = "{{NOMBRE}}"
+Balsir = "{{NOMBRE}}"
+Valcir = "{{NOMBRE}}"
+Balcir = "{{NOMBRE}}"
+Balzir = "{{NOMBRE}}"
+
+[escucha]
+nombre = "{{NOMBRE}}"
+exigir_nombre = true              # modo pasivo hasta oír «{{NOMBRE}}, …»
+
+[cerebro]
+tipo = "{{CEREBRO}}"              # "ollama" (local, gratis) u "orca" (Claude en la nube)
+ollama_modelo = "{{MODELO_LLM}}"
+ollama_url = "http://127.0.0.1:11434"
+usar_gpu = false                  # todo en CPU
+pensar = false                    # sin razonamiento largo: responde antes
+turnos_memoria = 4                # recuerda los últimos 4 intercambios
+contexto_tokens = 2048            # contexto corto = menos RAM
+alma = ""                         # vacío = personalidad corta incluida; o ruta a un SOUL.md
+
+[orca]
+sesion = "{{SESION_ORCA}}"
+titulo = "{{NOMBRE}}"
+ejecutable = ""
+
+[seguridad]
+guardia = true
+confirmar_riesgo = true
+espera_confirmacion_s = 30
+max_caracteres = 600
+
+[voz]
+salida = "{{VOZ}}"                # "windows" (voz de Windows, sin descargas) o "ninguna"
+nombre = "Raul"                   # parte del nombre de la voz de Windows; si no existe, la primera en español
+velocidad = 1                     # -10 a 10
+carpeta = ""
+
+[ventana]
+interfaz = "{{INTERFAZ}}"         # "simple" (círculo de estado) o "consola" (sin ventana)
+tamano = 300
+cabeza = "mascota"
+escala = 1.0

@@ -22,11 +22,13 @@ def main() -> int:
         salida.reconfigure(encoding="utf-8", errors="replace")
     opciones = _leer_opciones()
     try:
-        config = cargar()
+        config = cargar(opciones.config) if opciones.config else cargar()
         if opciones.comprobar:
             return _comprobar(config)
         if opciones.archivo:
             return _transcribir_archivo(config, opciones.archivo)
+        if opciones.texto is not None:
+            return _probar_texto(config, opciones.texto)
         return _escuchar(config, opciones.enviar)
     except (ErrorEntrega, RuntimeError, ValueError, OSError) as error:
         print(f"\nNo se puede continuar: {error}", file=sys.stderr)
@@ -36,19 +38,32 @@ def main() -> int:
 def _leer_opciones() -> argparse.Namespace:
     lector = argparse.ArgumentParser(
         prog="voz.cmd",
-        description="Escucha el micrófono sin parar, transcribe en local y se lo pasa a VALZYR en Orca. "
+        description="Escucha el micrófono sin parar, transcribe en local y se lo pasa al cerebro (Orca u Ollama). "
         "Sin opciones arranca en modo prueba: muestra y registra el texto, pero no envía nada.",
     )
+    lector.add_argument("--config", type=Path, metavar="TOML", help="usa otro archivo de configuración")
     grupo = lector.add_mutually_exclusive_group()
-    grupo.add_argument("--enviar", action="store_true", help="entrega cada frase en el chat de VALZYR")
+    grupo.add_argument("--enviar", action="store_true", help="entrega cada pedido al cerebro y responde")
     grupo.add_argument("--archivo", type=Path, metavar="WAV", help="transcribe un WAV de 16 kHz mono (nunca envía)")
-    grupo.add_argument("--comprobar", action="store_true", help="revisa modelo, micrófono y chat, sin escuchar ni enviar")
+    grupo.add_argument("--comprobar", action="store_true", help="revisa modelo, micrófono y cerebro, sin escuchar ni enviar")
+    grupo.add_argument("--texto", metavar="FRASE", help="prueba guardia y cerebro con una frase escrita, sin micrófono")
     return lector.parse_args()
 
 
+def _crear_cerebro(config: Config):
+    if config.cerebro == "ollama":
+        from .cerebro import CerebroOllama
+
+        return CerebroOllama(
+            config.ollama_modelo, config.ollama_url, config.alma, config.ollama_turnos,
+            config.ollama_pensar, config.ollama_gpu, config.ollama_contexto,
+        )
+    return EntregaOrca(config.sesion, config.titulo, config.ejecutable)
+
+
 def _escuchar(config: Config, enviar: bool) -> int:
+    from . import voz_salida
     from .microfono import Microfono
-    from .ventana import Ventana
 
     microfono = Microfono(config.dispositivo, config.empezar_silenciado)
 
@@ -59,25 +74,26 @@ def _escuchar(config: Config, enviar: bool) -> int:
     atajo.registrar(config.atajo_silencio, alternar)  # también impide abrir la aplicación dos veces
     entrega = None
     if enviar:
-        entrega = EntregaOrca(config.sesion, config.titulo, config.ejecutable)
-        print(f"Destino comprobado: {entrega.comprobar()}")
-    transcriptor = _cargar_whisper(config)
-    app = Aplicacion(config, transcriptor, entrega)
+        entrega = _crear_cerebro(config)
+        print(f"Cerebro comprobado: {entrega.comprobar()}")
+    voz = voz_salida.ConMicrofonoPausado(voz_salida.crear(config), microfono)
+    transcriptor = _cargar_oido(config)
+    app = Aplicacion(config, transcriptor, entrega, voz=voz)
 
     microfono.iniciar()
     parar = threading.Event()
     trabajo = threading.Thread(target=app.ejecutar, args=(_cuadros_de(microfono, parar),), name="escucha")
     trabajo.start()
     if config.exigir_nombre:
-        print(f"Solo cuenta lo que empiece por «{config.titulo}»; lo demás se ignora y no se guarda.")
+        print(f"Modo pasivo hasta oír «{config.nombre}, …»; lo demás se ignora y no se guarda.")
     print(
-        f"{'ENVÍA A VALZYR' if enviar else 'MODO PRUEBA: no se envía nada'}. "
-        f"Silenciar o activar: {config.atajo_silencio}. Para salir, pulsa la ✕ del holograma.\n",
+        f"{'ENVÍA AL CEREBRO (' + config.cerebro + ')' if enviar else 'MODO PRUEBA: no se envía nada'}. "
+        f"Guardia contra prompt injection: {'activa' if config.guardia else 'DESACTIVADA'}. "
+        f"Silenciar o activar: {config.atajo_silencio}.\n",
         flush=True,
     )
     try:
-        os.environ["QT_SCALE_FACTOR"] = str(config.escala)  # agranda holograma y panel
-        Ventana(app, microfono, config.atajo_silencio, config.tamano_ventana, config.cabeza).mostrar()
+        _interfaz(config, app, microfono).mostrar()
     except KeyboardInterrupt:
         pass
     app.cerrar()
@@ -85,6 +101,21 @@ def _escuchar(config: Config, enviar: bool) -> int:
     microfono.detener()
     trabajo.join()
     return 0
+
+
+def _interfaz(config: Config, app, microfono):
+    if config.interfaz == "consola":
+        from .consola import Consola
+
+        return Consola(app, microfono, config.atajo_silencio)
+    os.environ["QT_SCALE_FACTOR"] = str(config.escala)
+    if config.interfaz == "simple":
+        from .simple import VentanaSimple
+
+        return VentanaSimple(app, microfono, config.atajo_silencio)
+    from .ventana import Ventana
+
+    return Ventana(app, microfono, config.atajo_silencio, config.tamano_ventana, config.cabeza)
 
 
 def _cuadros_de(microfono, parar: threading.Event) -> Iterator[np.ndarray]:
@@ -108,16 +139,29 @@ def _transcribir_archivo(config: Config, ruta: Path) -> int:
         muestras = np.frombuffer(archivo.readframes(archivo.getnframes()), np.int16)
     audio = muestras.astype(np.float32) / 32768
     audio = np.pad(audio, (0, -len(audio) % MUESTRAS_CUADRO))
-    Aplicacion(config, _cargar_whisper(config)).ejecutar(audio.reshape(-1, MUESTRAS_CUADRO))
+    Aplicacion(config, _cargar_oido(config)).ejecutar(audio.reshape(-1, MUESTRAS_CUADRO))
     return 0
 
 
-def _cargar_whisper(config: Config):
+def _probar_texto(config: Config, frase: str) -> int:
+    """Como si se hubiera dicho `frase`: pasa por modo pasivo/activo, guardia, cerebro y voz."""
+    from . import voz_salida
+
+    class SinOido:
+        def probabilidad_voz(self, _cuadro):
+            return 0.0
+
+    app = Aplicacion(config, SinOido(), _crear_cerebro(config), voz=voz_salida.crear(config))
+    app._terminar_frase(frase)
+    return 0
+
+
+def _cargar_oido(config: Config):
     from .transcriptor import Transcriptor
 
-    print("Cargando Whisper (unos segundos)…", flush=True)
+    print(f"Cargando {config.modelo.name} (unos segundos)…", flush=True)
     transcriptor = Transcriptor(config)
-    print(f"Whisper listo: {config.modelo.name} en {transcriptor.gpu.description}")
+    print(f"Oído listo: {config.modelo.name} en {transcriptor.dispositivo.description.strip()}")
     return transcriptor
 
 
@@ -129,8 +173,9 @@ def _comprobar(config: Config) -> int:
     indice = elegir_dispositivo(config.dispositivo)
     sd.check_input_settings(device=indice, samplerate=FRECUENCIA, channels=1, dtype="float32")
     print(f"Micrófono: {sd.query_devices(indice, 'input')['name']}")
-    _cargar_whisper(config)
-    print(f"Orca: {EntregaOrca(config.sesion, config.titulo, config.ejecutable).comprobar()}")
+    _cargar_oido(config)
+    print(f"Cerebro: {_crear_cerebro(config).comprobar()}")
+    print(f"Voz de respuesta: {config.voz}. Interfaz: {config.interfaz}.")
     print("Todo listo. No se ha escuchado ni enviado nada.")
     return 0
 

@@ -2,12 +2,17 @@ from __future__ import annotations
 
 import os
 import tomllib
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
-from .cabezas import NOMBRES
-
 RAIZ = Path(__file__).resolve().parent.parent
+
+NOMBRES = ("mascota", "robot")  # las cabezas de cabezas.py; aquí sin importarlo, porque arrastra Qt
+
+CEREBROS = ("orca", "ollama")
+INTERFACES = ("holograma", "simple", "consola")
+VOCES = ("ninguna", "windows", "supertonic")
+DISPOSITIVOS = ("gpu", "cpu", "auto")
 
 
 @dataclass(frozen=True)
@@ -30,34 +35,93 @@ class Config:
     tamano_ventana: int
     cabeza: str
     escala: float = 1.0
+    # Escucha: el nombre que activa el modo activo.
+    nombre: str = "VALZYR"
+    # Oído: «gpu» (VALZYR), «cpu» (POORZYR) o «auto»; hilos 0 = los que elija el motor.
+    dispositivo_voz: str = "gpu"
+    hilos: int = 0
+    # Cerebro: Orca (Claude en la nube) u Ollama (modelo local).
+    cerebro: str = "orca"
+    ollama_modelo: str = ""
+    ollama_url: str = "http://127.0.0.1:11434"
+    ollama_gpu: bool = False
+    ollama_pensar: bool = False
+    ollama_turnos: int = 6
+    ollama_contexto: int = 2048
+    alma: Path | None = None
+    # Seguridad ante prompt injection.
+    guardia: bool = True
+    confirmar_riesgo: bool = True
+    espera_confirmacion_s: float = 30.0
+    max_caracteres: int = 600
+    # Voz que responde.
+    voz: str = "ninguna"
+    voz_nombre: str = ""
+    voz_velocidad: int = 0
+    voz_carpeta: Path = field(default_factory=Path)
+    # Interfaz: holograma (VALZYR), simple (círculo de estado) o consola (sin ventana).
+    interfaz: str = "holograma"
+
+
+def _ruta(texto: str) -> Path:
+    return Path(os.path.expandvars(texto))
+
+
+def _una_de(valor: str, opciones: tuple[str, ...], clave: str) -> str:
+    if valor not in opciones:
+        raise ValueError(f"config.toml: {clave} debe ser {', '.join(opciones)}; no «{valor}»")
+    return valor
 
 
 def cargar(ruta: Path = RAIZ / "config.toml") -> Config:
-    datos = tomllib.loads(ruta.read_text(encoding="utf-8"))
+    datos = tomllib.loads(ruta.read_text(encoding="utf-8-sig"))  # -sig: tolera el BOM del Bloc de notas
     microfono, whisper = datos["microfono"], datos["whisper"]
     segmentacion, orca = datos["segmentacion"], datos["orca"]
+    escucha, cerebro = datos.get("escucha", {}), datos.get("cerebro", {})
+    seguridad, voz, ventana = datos.get("seguridad", {}), datos.get("voz", {}), datos["ventana"]
     if not 10 < segmentacion["trozo_s"] <= 30:
         raise ValueError("config.toml: trozo_s debe ser mayor que 10 y como máximo 30")
-    cabeza = datos["ventana"].get("cabeza", "mascota")
+    cabeza = ventana.get("cabeza", "mascota")
     if cabeza not in NOMBRES:
         raise ValueError(f"config.toml: cabeza debe ser {' o '.join(NOMBRES)}, no «{cabeza}»")
+    alma = cerebro.get("alma", "")
     return Config(
         dispositivo=microfono["dispositivo"],
         atajo_silencio=microfono["atajo_silencio"],
         empezar_silenciado=microfono["empezar_silenciado"],
         silencio_fin_s=float(segmentacion["silencio_fin_s"]),
         trozo_s=float(segmentacion["trozo_s"]),
-        modelo=Path(os.path.expandvars(whisper["modelo"])),
-        modelo_vad=Path(os.path.expandvars(whisper["modelo_vad"])),
-        gpu=whisper["gpu"],
+        modelo=_ruta(whisper["modelo"]),
+        modelo_vad=_ruta(whisper["modelo_vad"]),
+        gpu=whisper.get("gpu", ""),
         idioma=whisper["idioma"],
-        contexto=whisper["contexto"],
-        correcciones=datos["correcciones"],
-        sesion=orca["sesion"],
-        titulo=orca["titulo"],
-        exigir_nombre=orca["exigir_nombre"],
-        ejecutable=orca["ejecutable"],
-        tamano_ventana=int(datos["ventana"]["tamano"]),
+        contexto=whisper.get("contexto", ""),
+        correcciones=datos.get("correcciones", {}),
+        sesion=orca.get("sesion", ""),
+        titulo=orca.get("titulo", "VALZYR"),
+        exigir_nombre=escucha.get("exigir_nombre", orca.get("exigir_nombre", True)),
+        ejecutable=orca.get("ejecutable", ""),
+        tamano_ventana=int(ventana["tamano"]),
         cabeza=cabeza,
-        escala=float(datos["ventana"].get("escala", 1.0)),
+        escala=float(ventana.get("escala", 1.0)),
+        nombre=escucha.get("nombre", orca.get("titulo", "VALZYR")),
+        dispositivo_voz=_una_de(whisper.get("dispositivo", "gpu"), DISPOSITIVOS, "[whisper] dispositivo"),
+        hilos=int(whisper.get("hilos", 0)),
+        cerebro=_una_de(cerebro.get("tipo", "orca"), CEREBROS, "[cerebro] tipo"),
+        ollama_modelo=cerebro.get("ollama_modelo", ""),
+        ollama_url=cerebro.get("ollama_url", "http://127.0.0.1:11434"),
+        ollama_gpu=bool(cerebro.get("usar_gpu", False)),
+        ollama_pensar=bool(cerebro.get("pensar", False)),
+        ollama_turnos=int(cerebro.get("turnos_memoria", 6)),
+        ollama_contexto=int(cerebro.get("contexto_tokens", 2048)),
+        alma=_ruta(alma) if alma else None,
+        guardia=bool(seguridad.get("guardia", True)),
+        confirmar_riesgo=bool(seguridad.get("confirmar_riesgo", True)),
+        espera_confirmacion_s=float(seguridad.get("espera_confirmacion_s", 30)),
+        max_caracteres=int(seguridad.get("max_caracteres", 600)),
+        voz=_una_de(voz.get("salida", "ninguna"), VOCES, "[voz] salida"),
+        voz_nombre=voz.get("nombre", ""),
+        voz_velocidad=int(voz.get("velocidad", 0)),
+        voz_carpeta=_ruta(voz.get("carpeta", "")),
+        interfaz=_una_de(ventana.get("interfaz", "holograma"), INTERFACES, "[ventana] interfaz"),
     )
