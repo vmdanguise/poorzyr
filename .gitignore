@@ -1,0 +1,12 @@
+*.zip
+.venv/
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+modelos/
+codigo_fuente/tts_natural/modelo/
+registros/
+*.gguf
+*.onnx
+*.wav

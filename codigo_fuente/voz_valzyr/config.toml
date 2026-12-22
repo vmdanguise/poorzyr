@@ -1,0 +1,38 @@
+# Configuración de Voz VALZYR. Se lee al arrancar.
+
+[microfono]
+dispositivo = ""                  # vacío = el micrófono predeterminado de Windows; o parte de su nombre, p. ej. "Realtek"
+atajo_silencio = "ctrl+alt+m"     # atajo global para silenciar / reactivar
+empezar_silenciado = false
+
+[segmentacion]
+silencio_fin_s = 3.0              # segundos sin voz que dan la frase por terminada
+trozo_s = 30.0                    # si hablas sin parar, transcribe cada ~30 s (máximo 30: es la ventana de Whisper)
+
+[whisper]
+# Copia propia de los modelos del dictado de Orca.
+modelo = 'C:\VozVALZYR\modelos\whisper-large-v3-turbo\whisper-large-v3-turbo-Q8_0.gguf'
+modelo_vad = 'C:\VozVALZYR\modelos\silero-vad-v6.2\silero-vad-v6.2-F32.gguf'
+gpu = ""                          # parte del nombre de la GPU (por ejemplo "3090"); vacío = la primera que encuentre
+idioma = "es"
+# Frase que orienta a Whisper con los nombres propios que usas. Escríbela con puntuación normal.
+contexto = "Hola, VALZYR. Hoy trabajamos con Orca, ComfyUI, Houdini, ZBrush, Maya, Blender, Substance Painter y Unreal Engine."
+
+[correcciones]                    # palabra mal oída = palabra correcta
+Valsir = "VALZYR"
+Valzir = "VALZYR"
+Balsir = "VALZYR"
+Valcir = "VALZYR"
+Balcir = "VALZYR"
+Balzir = "VALZYR"
+
+[orca]
+sesion = "orca_session_id:REEMPLAZAR-POR-EL-ID-DEL-CHAT"   # en Orca: Copy Orca Session ID del chat del bot
+titulo = "VALZYR"                 # al arrancar con --enviar se comprueba que esa sesión se llama así
+exigir_nombre = true              # solo envía lo que empiece nombrándolo («VALZYR, …»); false = envía todo
+ejecutable = ""                   # vacío = buscar orca.exe automáticamente
+
+[ventana]
+tamano = 380                      # ancho del holograma en píxeles
+cabeza = "mascota"                # "mascota" (la de Orca) o "robot" (la anterior)
+escala = 1.4                      # agranda holograma y panel (1.0 = normal)
