@@ -142,7 +142,7 @@ if (-not $Destino) { $Destino = 'C:\POORZYR' }
 
 # Cómo oye Parakeet algunos nombres en español (medido con la voz de Windows). Se pueden agregar más con -Alias.
 $aliasConocidos = @{
-    'beetlejuice' = @('Vital Use', 'Vital Yues', 'V Telchus', 'V Telius', 'Bitelchus', 'Bitelyus', 'Bitlejuice', 'Betelgeuse', 'Beat I just', 'Brittel Juice', 'Britel Juice', 'Brittle Juice', 'Vita')
+    'beetlejuice' = @('Vital Use', 'Vital Yues', 'V Telchus', 'V Telius', 'Bitelchus', 'Bitelyus', 'Bitlejuice', 'Betelgeuse', 'Beat I just', 'Brittel Juice', 'Britel Juice', 'Brittle Juice', 'Vita', 'Retal Yuce', 'Meet Dios', 'Beta Juice')
     'valzyr'      = @('Valsir', 'Valzir', 'Balsir', 'Valcir', 'Balcir', 'Balzir')
 }
 
