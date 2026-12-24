@@ -24,6 +24,8 @@ def main() -> int:
     opciones = _leer_opciones()
     try:
         config = _con_nombre_del_bot(cargar(opciones.config) if opciones.config else cargar())
+        if opciones.registrar_voz:
+            return _registrar_voz(config)
         if opciones.comprobar:
             return _comprobar(config)
         if opciones.archivo:
@@ -48,6 +50,7 @@ def _leer_opciones() -> argparse.Namespace:
     grupo.add_argument("--archivo", type=Path, metavar="WAV", help="transcribe un WAV de 16 kHz mono (nunca envía)")
     grupo.add_argument("--comprobar", action="store_true", help="revisa modelo, micrófono y cerebro, sin escuchar ni enviar")
     grupo.add_argument("--texto", metavar="FRASE", help="prueba guardia y cerebro con una frase escrita, sin micrófono")
+    grupo.add_argument("--registrar-voz", action="store_true", help="graba tu voz para que solo te atienda a ti")
     return lector.parse_args()
 
 
@@ -73,6 +76,40 @@ def _crear_cerebro(config: Config):
     return EntregaOrca(config.sesion, config.titulo, config.ejecutable, config.orca_espera_respuesta_s)
 
 
+def _crear_protecciones(config: Config) -> dict:
+    """Los modelos opcionales de seguridad: detector de ataques y verificación de la voz del dueño."""
+    protecciones = {}
+    if config.guardia and config.detector:
+        from .detector import DetectorAtaques
+
+        protecciones["detector"] = DetectorAtaques(config.detector, config.detector_umbral)
+        print(f"Detector de prompt injection: {config.detector.name} (umbral {config.detector_umbral:.0%})")
+    if config.huella and not config.huella.exists():
+        print("Tu voz no está registrada: atiende a cualquiera que diga el nombre. Regístrala con: poorzyr.cmd --registrar-voz")
+    elif config.huella:
+        from .huella_voz import Verificador
+
+        if not config.huella_modelo:
+            raise ValueError("config.toml: con huella_voz hace falta [seguridad] huella_modelo")
+        protecciones["verificador"] = Verificador.desde_archivo(config.huella, config.huella_modelo, config.huella_umbral)
+        print(f"Solo atiende la voz registrada (umbral {config.huella_umbral:.2f}).")
+    return protecciones
+
+
+def _registrar_voz(config: Config) -> int:
+    from .huella_voz import registrar
+
+    if not config.huella_modelo:
+        raise ValueError("config.toml: falta [seguridad] huella_modelo (ruta al modelo de huella de voz)")
+    archivo = config.huella or config.huella_modelo.parent / "mi_voz.json"
+    registrar(archivo, config.huella_modelo, config.nombre, config.dispositivo)
+    if not config.huella:
+        print(f'Para activarlo, pon en config.toml, [seguridad]: huella_voz = "{archivo.as_posix()}"')
+    else:
+        print("Desde el próximo arranque solo atiende tu voz.")
+    return 0
+
+
 def _escuchar(config: Config, enviar: bool) -> int:
     from . import voz_salida
     from .microfono import Microfono
@@ -83,14 +120,17 @@ def _escuchar(config: Config, enviar: bool) -> int:
         microfono.alternar_silencio()
         print("— micrófono " + ("SILENCIADO" if microfono.silenciado else "ACTIVO"), flush=True)
 
-    atajo.registrar(config.atajo_silencio, alternar)  # también impide abrir la aplicación dos veces
+    if sys.platform == "win32":
+        atajo.registrar(config.atajo_silencio, alternar)  # también impide abrir la aplicación dos veces
+    else:
+        print("Atajo global solo en Windows: silencia con clic en el círculo o cerrando la ventana.")
     entrega = None
     if enviar:
         entrega = _crear_cerebro(config)
         print(f"Cerebro comprobado: {entrega.comprobar()}")
     voz = voz_salida.ConMicrofonoPausado(voz_salida.crear(config), microfono)
     transcriptor = _cargar_oido(config)
-    app = Aplicacion(config, transcriptor, entrega, voz=voz)
+    app = Aplicacion(config, transcriptor, entrega, voz=voz, **_crear_protecciones(config))
 
     microfono.iniciar()
     parar = threading.Event()
@@ -163,7 +203,8 @@ def _probar_texto(config: Config, frase: str) -> int:
         def probabilidad_voz(self, _cuadro):
             return 0.0
 
-    app = Aplicacion(config, SinOido(), _crear_cerebro(config), voz=voz_salida.crear(config))
+    protecciones = {k: v for k, v in _crear_protecciones(config).items() if k == "detector"}
+    app = Aplicacion(config, SinOido(), _crear_cerebro(config), voz=voz_salida.crear(config), **protecciones)
     app._terminar_frase(frase)
     return 0
 
@@ -195,6 +236,8 @@ def _comprobar(config: Config) -> int:
     else:
         raise RuntimeError(f"Ningún micrófono abre: {', '.join(fallidos)}")
     _cargar_oido(config)
+    _crear_protecciones(config)
+    print(f"Ocultar datos personales al cerebro: {'sí' if config.ofuscar else 'no'}")
     print(f"Cerebro: {_crear_cerebro(config).comprobar()}")
     print(f"Voz de respuesta: {config.voz}. Interfaz: {config.interfaz}.")
     print("Todo listo. No se ha escuchado ni enviado nada.")

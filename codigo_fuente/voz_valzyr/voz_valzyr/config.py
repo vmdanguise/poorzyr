@@ -11,7 +11,7 @@ NOMBRES = ("mascota", "robot")  # las cabezas de cabezas.py; aquí sin importarl
 
 CEREBROS = ("orca", "ollama")
 INTERFACES = ("holograma", "simple", "consola")
-VOCES = ("ninguna", "windows", "supertonic")
+VOCES = ("ninguna", "windows", "sistema", "supertonic")
 DISPOSITIVOS = ("gpu", "cpu", "auto")
 
 
@@ -57,6 +57,13 @@ class Config:
     confirmar_riesgo: bool = True
     espera_confirmacion_s: float = 30.0
     max_caracteres: int = 600
+    ofuscar: bool = True  # tapa mails, tarjetas, claves… antes del cerebro y los repone en la respuesta
+    detector: Path | None = None  # carpeta del modelo contra prompt injection (vacío = solo reglas)
+    detector_umbral: float = 0.5
+    # Solo atiende la voz registrada (huella_voz.py); vacío = cualquiera.
+    huella: Path | None = None
+    huella_modelo: Path | None = None
+    huella_umbral: float = 0.5
     # Voz que responde.
     voz: str = "ninguna"
     voz_nombre: str = ""
@@ -64,6 +71,10 @@ class Config:
     voz_carpeta: Path = field(default_factory=Path)
     # Interfaz: holograma (VALZYR), simple (círculo de estado) o consola (sin ventana).
     interfaz: str = "holograma"
+    # Modelos (modelos.py): base barato; «pensalo bien» -> medio, «pensá mucho» -> alto. Solo con Orca.
+    elegir_modelo: bool = True
+    preguntar_modelo: bool = True
+    niveles_modelo: dict | None = None
 
 
 def _ruta(texto: str) -> Path:
@@ -124,9 +135,33 @@ def cargar(ruta: Path = RAIZ / "config.toml") -> Config:
         confirmar_riesgo=bool(seguridad.get("confirmar_riesgo", True)),
         espera_confirmacion_s=float(seguridad.get("espera_confirmacion_s", 30)),
         max_caracteres=int(seguridad.get("max_caracteres", 600)),
+        ofuscar=bool(seguridad.get("ocultar_datos", True)),
+        detector=_ruta(seguridad["detector"]) if seguridad.get("detector") else None,
+        detector_umbral=float(seguridad.get("detector_umbral", 0.5)),
+        huella=_ruta(seguridad["huella_voz"]) if seguridad.get("huella_voz") else None,
+        huella_modelo=_ruta(seguridad["huella_modelo"]) if seguridad.get("huella_modelo") else None,
+        huella_umbral=float(seguridad.get("huella_umbral", 0.5)),
         voz=_una_de(voz.get("salida", "ninguna"), VOCES, "[voz] salida"),
         voz_nombre=voz.get("nombre", ""),
         voz_velocidad=int(voz.get("velocidad", 0)),
         voz_carpeta=_ruta(voz.get("carpeta", "")),
         interfaz=_una_de(ventana.get("interfaz", "holograma"), INTERFACES, "[ventana] interfaz"),
+        elegir_modelo=bool(datos.get("modelos", {}).get("elegir", True)),
+        preguntar_modelo=bool(datos.get("modelos", {}).get("preguntar", True)),
+        niveles_modelo=_niveles(datos.get("modelos", {})),
     )
+
+
+def _niveles(modelos: dict) -> dict | None:
+    """[modelos] medio / alto / gratis = "id de Orca"; el nombre para decir es la última parte del id."""
+    from .modelos import NIVELES, NOMBRADOS
+
+    if not any(modelos.get(n) for n in NIVELES):
+        return None
+    conocidos = {i: nombre for i, nombre, _ in NOMBRADOS.values()} | {i: nombre for i, nombre in NIVELES.values()}
+
+    def nivel(n):
+        i = modelos.get(n)
+        return (i, conocidos.get(i) or i.split("/")[-1].replace("-", " ")) if i else NIVELES[n]
+
+    return {n: nivel(n) for n in NIVELES}

@@ -41,7 +41,7 @@ def candidatos(nombre: str) -> list[int | None]:
     primero = elegir_dispositivo(nombre)
     reserva = [
         i for i, d in enumerate(sd.query_devices())
-        if d["max_input_channels"] > 0 and d["hostapi"] == 0 and i != primero
+        if d["max_input_channels"] > 0 and d["hostapi"] == 0 and i != primero  # 0 = MME (Windows), CoreAudio o ALSA
         and not any(n in d["name"].lower() for n in _NO_SON_MICROFONOS)
     ]
     return [primero, *reserva]

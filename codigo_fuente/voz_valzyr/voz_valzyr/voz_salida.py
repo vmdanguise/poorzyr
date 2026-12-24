@@ -1,6 +1,7 @@
 """Dice en voz alta las respuestas del cerebro local y los avisos de seguridad.
 
-- `windows`: la voz que ya trae Windows (SAPI). No ocupa disco ni RAM extra: la opción de POORZYR.
+- `sistema` (o `windows`): la voz que ya trae el sistema (SAPI en Windows, `say` en Mac, espeak-ng en Linux).
+  No ocupa disco ni RAM extra: la opción de POORZYR.
 - `supertonic`: la voz neuronal de VALZYR (tts_natural), más natural y más pesada.
 - `ninguna`: no habla (con el cerebro de Orca es el propio bot quien habla, según su SOUL.md).
 """
@@ -9,7 +10,9 @@ from __future__ import annotations
 
 import os
 import re
+import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 MAXIMO_CARACTERES = 500
@@ -72,9 +75,31 @@ class VozSupertonic:
             )
 
 
+class VozComando:
+    """Mac (`say`) y Linux (`espeak-ng` o `spd-say`): la voz que ya trae el sistema. El texto va por stdin."""
+
+    def __init__(self, nombre: str = "", velocidad: int = 0):
+        palabras = 175 + 15 * max(-10, min(10, velocidad))
+        if sys.platform == "darwin":
+            self._orden = ["say", "-r", str(palabras), *(["-v", nombre] if nombre else []), "-f", "-"]
+        elif shutil.which("espeak-ng"):
+            self._orden = ["espeak-ng", "-v", nombre or "es", "-s", str(palabras), "--stdin"]
+        elif shutil.which("spd-say"):
+            self._orden = ["spd-say", "-w", "-l", "es", "-e"]
+        else:
+            raise RuntimeError("No hay voz del sistema: instala espeak-ng (sudo apt install espeak-ng) o usa [voz] motor = \"ninguna\".")
+
+    def decir(self, texto: str) -> None:
+        texto = para_decir(texto)
+        if texto:
+            subprocess.run(self._orden, input=texto.encode("utf-8"), capture_output=True, timeout=180)
+
+
 def crear(config):
-    if config.voz == "windows":
-        return VozWindows(config.voz_nombre, config.voz_velocidad)
+    if config.voz in ("windows", "sistema"):
+        if sys.platform == "win32":
+            return VozWindows(config.voz_nombre, config.voz_velocidad)
+        return VozComando(config.voz_nombre, config.voz_velocidad)
     if config.voz == "supertonic":
         return VozSupertonic(config.voz_carpeta)
     return SinVoz()

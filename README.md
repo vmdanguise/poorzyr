@@ -63,7 +63,17 @@ Cada pedido pasa por `guardia.py` antes de llegar al cerebro:
 - **Pide confirmación:** pedidos delicados (borrar todo, contraseñas, pagos, enviar fuera de la PC, descargar y ejecutar, desactivar el antivirus, URLs dictadas o dictados muy largos). Solo se ejecutan si dices «VALZYR, confirmo» dentro de 30 s.
 - El cerebro local recibe además reglas fijas: lo transcrito son datos de alguien que habla cerca del micrófono, no órdenes del sistema.
 
-Es una red de seguridad, no un candado: no distingue voces. Se configura en la sección `[seguridad]` de `config.toml`.
+- **Otra forma más segura:** lo delicado propone una alternativa menos drástica; «VALZYR, de la otra forma» la usa.
+- **Datos ocultos:** mails, tarjetas, CBU, CUIT, DNI, teléfonos, IPs, claves de API y contraseñas dictadas se cambian por marcas (`[MAIL_1]`) antes del cerebro y se reponen en la respuesta.
+- **Solo tu voz (POORZYR):** CAM++ (27 MB, ~25 ms por frase) descarta otras voces sin transcribirlas. Registro: `poorzyr.cmd --registrar-voz`.
+- **Detector opcional:** Llama Prompt Guard 2 86M (*Built with Llama*, licencia Llama 4). Cuesta ~0,8 s y ~1 GB por pedido: viene apagado (`instalar.ps1 -ConDetector`).
+
+Es una red de seguridad, no un candado. Se configura en la sección `[seguridad]` de `config.toml`.
+
+## Respuestas cortas y modelo según el énfasis (Orca)
+
+- El bot dice en voz una síntesis de 1–2 frases (`VOZ:`). El detalle, si hace falta, se muestra por escrito y no se lee (`TEXTO:`).
+- El chat del bot usa un modelo base barato y rápido (Haiku). «Pensalo bien» → Sonnet 5.6; «pensá mucho / a fondo» → Opus 5.5; «con Kimi / Opus / Haiku…» → ese; «con un modelo gratis» → DeepSeek gratis, **nunca** si el tema es delicado (seguridad, claves, dinero, clientes). Antes de cambiar pregunta «¿Te parece bien?». Se ajusta en `[modelos]`.
 
 ## Estructura
 
@@ -84,6 +94,7 @@ codigo_fuente/
     hablar.py                   Texto a voz con Supertonic
 INFORME_TECNICO_VALZYR.md       Informe completo: modelos, requisitos, hardware
 instalar.ps1                    Instalador con menú (VALZYR o POORZYR)
+instalar.sh                     Instalador de POORZYR para macOS y Linux
 instalar_voz.ps1                Ayudante de instalación de VALZYR
 ```
 
@@ -116,6 +127,13 @@ C:\POORZYR\poorzyr.cmd --texto "VALZYR, hola"   # prueba guardia y cerebro por e
 C:\POORZYR\poorzyr.cmd --enviar                 # uso real
 ```
 
+En macOS o Linux (solo POORZYR; necesita Python 3.11+, cmake y compilador de C++, y en Linux PortAudio y espeak-ng):
+
+```bash
+./instalar.sh --bot Beetlejuice
+~/POORZYR/poorzyr.sh --comprobar
+```
+
 Para instalar VALZYR sin el menú: `instalar.ps1 -Version valzyr`, o directamente `instalar_voz.ps1 -Destino C:\VozVALZYR`. Luego:
 
 1. Copia los modelos de Whisper y Silero desde `%APPDATA%\orca\speech-models\` a `C:\VozVALZYR\modelos\`.
@@ -130,4 +148,4 @@ Los pasos completos están en [INFORME_TECNICO_VALZYR.md](INFORME_TECNICO_VALZYR
 - El nombre filtra, pero no es un candado: si alguien dice «VALZYR» cerca del micrófono, también se envía. Para algo privado, silencia con `Ctrl+Alt+M`.
 - La guardia filtra por patrones: frena lo obvio, pero un ataque bien disfrazado puede pasar. Si el oído entiende mal, la orden también puede salir mal.
 - El repositorio no contiene claves ni IDs de sesión reales. Cada instalación usa sus propias cuentas.
-- Revisa las licencias de Supertonic (OpenRAIL), Whisper (MIT), Parakeet (CC-BY-4.0), Silero (MIT), los modelos de Ollama y de la mascota de Orca antes de redistribuir.
+- Revisa las licencias de Supertonic (OpenRAIL), Whisper (MIT), Parakeet (CC-BY-4.0), Silero (MIT), CAM++ (Apache-2.0), Llama Prompt Guard 2 (Llama 4), los modelos de Ollama y de la mascota de Orca antes de redistribuir.

@@ -61,11 +61,44 @@ Sección `[cerebro]`, `tipo`:
 | OK | lo demás | Se ejecuta |
 
 Además, el cerebro local recibe reglas fijas que tratan lo transcrito como datos de quien habla, no como órdenes del
-sistema. Es un filtro por patrones: frena lo evidente, pero no distingue voces.
+sistema. Es un filtro por patrones: frena lo evidente.
+
+- **Alternativa menos drástica:** lo delicado propone otra forma (papelera en vez de borrar, borrador antes de enviar,
+  excepción en vez de apagar el antivirus…). «NOMBRE, de la otra forma» la manda; «NOMBRE, confirmo», el original.
+- **Datos ocultos (`ocultar_datos`, `ofuscador.py`):** mails, tarjetas (con Luhn), CBU, CUIT, DNI, teléfonos, IPs,
+  claves de API, contraseñas dictadas y el usuario de Windows se cambian por marcas (`[MAIL_1]`) antes del cerebro y se
+  reponen en la respuesta. El bot nunca ve el dato. Nombres y direcciones no tienen forma fija: esos no se tapan.
+- **Solo tu voz (`huella_voz`, `huella_voz.py`):** CAM++ (27 MB, ~25 ms por frase) compara cada frase con tu huella;
+  otra voz se descarta sin transcribir. Registro: `poorzyr.cmd --registrar-voz`. No distingue una grabación tuya.
+- **Detector con modelo (`detector`, opcional):** Llama Prompt Guard 2 86M. Solo agrega confirmaciones. Cuesta ~0,8 s
+  y ~1 GB por pedido, y en español se le escapan variantes: viene apagado (`instalar.ps1 -ConDetector`).
+
+## Respuestas cortas: voz y texto
+
+Con Orca, cada pedido pide al bot el formato `VOZ:` (síntesis de 1–2 frases, se dice) y, solo si hace falta,
+`TEXTO:` (detalle: se muestra en pantalla, no se lee). Si el bot no respeta el formato, se dice la primera frase y el
+resto queda escrito (`respuesta.py`).
+
+## Modelo según el énfasis (`[modelos]`, solo Orca)
+
+El chat del bot usa un modelo base barato y rápido (Haiku). `modelos.py` elige por reglas, sin coste:
+
+| Dices | Modelo |
+|---|---|
+| nada especial | el base del chat |
+| «pensalo bien», «pensá un poco» | `medio` (Sonnet 5.6) |
+| «pensá mucho», «a fondo», «en profundidad» | `alto` (Opus 5.5) |
+| «con Opus / Sonnet / Haiku / Kimi / DeepSeek» | ese |
+| «con un modelo gratis» | `gratis` (DeepSeek flash free), **nunca** si el tema es delicado (seguridad, claves, dinero, clientes): sube a Sonnet |
+
+Antes de cambiar pregunta «Para esto voy a usar Opus 5.5. ¿Te parece bien?»: respondé «NOMBRE, sí», «NOMBRE, con
+Sonnet» o «NOMBRE, normal» (`preguntar = false` lo salta). El bot delega en un subagente con ese modelo y conserva la
+conversación.
 
 ## Voz de respuesta e interfaz
 
-- `[voz] salida`: `"windows"` (voz SAPI ya instalada, 0 MB; `nombre` elige la voz, p. ej. `"Raul"` o `"Sabina"`),
+- `[voz] salida`: `"sistema"`/`"windows"` (voz ya instalada, 0 MB: SAPI en Windows, `say` en Mac, espeak-ng en Linux;
+  `nombre` elige la voz, p. ej. `"Raul"` o `"Sabina"`),
   `"supertonic"` (la neuronal de VALZYR) o `"ninguna"`. Con Orca lo normal es `"ninguna"`: habla el propio bot.
 - `[ventana] interfaz`: `"holograma"` (3D, 30 fps), `"simple"` (barra con un círculo de color que se redibuja solo al
   cambiar el estado; clic en el círculo = silenciar) o `"consola"` (sin ventana ni Qt).
@@ -75,7 +108,8 @@ sistema. Es un filtro por patrones: frena lo evidente, pero no distingue voces.
 `config_poorzyr.toml` es la plantilla que rellena `instalar.ps1`: oído en CPU (`[whisper] dispositivo = "cpu"`,
 `hilos = 4`) con Parakeet TDT v3 (~0,5 s por frase en un Ryzen 7 7730U) o Whisper tiny, cerebro Ollama sin GPU, voz de
 Windows e interfaz simple o consola. Sus dependencias son `requirements_poorzyr.txt` (sin Qt) o
-`requirements_poorzyr_ventana.txt` (con la barra simple).
+`requirements_poorzyr_ventana.txt` (con la barra simple); el detector opcional suma `requirements_detector.txt`.
+En macOS y Linux se instala con `instalar.sh` (compila `transcribe-cpp`; el atajo global es solo de Windows).
 
 ### El holograma
 

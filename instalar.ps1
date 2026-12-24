@@ -15,7 +15,9 @@ param(
     [string]$Bot = '',
     [string]$SesionOrca = '',
     [string[]]$Alias = @(),
-    [switch]$SinDescargarLLM
+    [switch]$SinDescargarLLM,
+    [switch]$ConDetector,      # baja el detector de prompt injection (~1 GB, +0,8 s por pedido); sin él, solo reglas
+    [switch]$SinHuellaVoz      # no baja el modelo para atender solo tu voz (~27 MB)
 )
 $ErrorActionPreference = 'Stop'
 $aqui = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -27,6 +29,19 @@ $modelos = @{
     tiny     = @{ Carpeta = 'whisper-tiny'; Archivo = 'whisper-tiny-Q8_0.gguf'; Repo = 'handy-computer/whisper-tiny-gguf'; Commit = '6687f30c99641ee265df421e582354adbc8848fc'; Sha = '325b9c7997cd1eff81ef709d55766565e71be696130cc3a3d444713798706834'; MB = 44 }
     vad      = @{ Carpeta = 'silero-vad-v6.2'; Archivo = 'silero-vad-v6.2-F32.gguf'; Repo = 'handy-computer/silero-vad-v6.2-gguf'; Commit = '97bbd75179f535e4708bccdf61e9278b8b60dfc7'; Sha = '0d871a800c420fdd5d1b17a3aea4296d1c39608f0ff4a9295eb76457eb1c88e6'; MB = 1 }
 }
+
+# Seguridad: detector de prompt injection (Llama Prompt Guard 2 86M, licencia Llama 4: «Built with Llama»)
+# y huella de voz (CAM++ de 3D-Speaker, Apache 2.0) para atender solo al dueño.
+$pg = @{ Repo = 'gravitee-io/Llama-Prompt-Guard-2-86M-onnx'; Commit = '45a05fbd5337a864edc608f994911f009c37ca57'; Carpeta = 'prompt-guard-2-86m' }
+$seguridad = @(
+    @{ Carpeta = $pg.Carpeta; Archivo = 'model.onnx'; Repo = $pg.Repo; Commit = $pg.Commit; Sha = 'fbe0be6a471873b6c52f7d6631c16fbddb88ba8c7ab2ba34ca48e8e77ffd9999'; MB = 1065 }
+    @{ Carpeta = $pg.Carpeta; Archivo = 'tokenizer.json'; Repo = $pg.Repo; Commit = $pg.Commit; Sha = '870798f0e3bb05c636bf62be904b2d8f48ace4785e9c1d71a8a67bd0586c941d'; MB = 16 }
+    @{ Carpeta = $pg.Carpeta; Archivo = 'config.json'; Repo = $pg.Repo; Commit = $pg.Commit; Sha = 'a39ae60b9b718b72bbe3f359ad07ddf6909dcb09ccff936c00a488ceb4e983a6'; MB = 1 }
+    @{ Carpeta = $pg.Carpeta; Archivo = 'LICENSE'; Repo = $pg.Repo; Commit = $pg.Commit; Sha = '90ae4807183070953bd8da5d7be81c4494920fb54c74359383c8a4536bf003c3'; MB = 1 }
+    @{ Carpeta = $pg.Carpeta; Archivo = 'NOTICE'; Repo = $pg.Repo; Commit = $pg.Commit; Sha = '6d70b1303958ace2c652d10ffcb63cdd8436d49bc0e81c97373df4e329fad0c9'; MB = 1 }
+)
+$huellaVoz = @{ Carpeta = 'huella-voz'; Archivo = 'campplus_zh_en_advanced.onnx'; Sha = '53cab20ba8f2eb2f6e2d89ecc18e88ef3222169b61b4419cbc13666744a4574b'; MB = 27
+    Url = 'https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models/3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx' }
 
 # Cerebros locales (Ollama). GB = descarga aproximada; RAM = memoria libre recomendada para que no se arrastre.
 $cerebros = @(
@@ -84,7 +99,7 @@ function Bajar($m, [string]$carpetaModelos) {
         Write-Host "  Copiando $($m.Archivo) desde el dictado de Orca…"
         Copy-Item $deOrca $ruta
     } else {
-        $url = "https://huggingface.co/$($m.Repo)/resolve/$($m.Commit)/$($m.Archivo)?download=true"
+        $url = if ($m.Url) { $m.Url } else { "https://huggingface.co/$($m.Repo)/resolve/$($m.Commit)/$($m.Archivo)?download=true" }
         Write-Host "  Descargando $($m.Archivo) (~$($m.MB) MB)…"
         $parcial = "$ruta.partial"
         $antes = $ProgressPreference; $ProgressPreference = 'SilentlyContinue'
@@ -219,6 +234,16 @@ Copiar-Codigo $Destino
 $carpetaModelos = Join-Path $Destino 'modelos'
 $rutaOido = Bajar $modelos[$Oido] $carpetaModelos
 $rutaVad = Bajar $modelos['vad'] $carpetaModelos
+$rutaDetector = ''
+if ($ConDetector) {
+    foreach ($m in $seguridad) { $null = Bajar $m $carpetaModelos }
+    $rutaDetector = Join-Path $carpetaModelos $pg.Carpeta
+}
+$rutaHuella = ''; $rutaMiVoz = ''
+if (-not $SinHuellaVoz) {
+    $rutaHuella = Bajar $huellaVoz $carpetaModelos
+    $rutaMiVoz = Join-Path $Destino 'registros\mi_voz.json'
+}
 
 $plantilla = Get-Content -Raw -Encoding UTF8 (Join-Path $Destino 'config_poorzyr.toml')
 $valores = @{
@@ -230,6 +255,7 @@ $valores = @{
     '{{ALIAS}}' = (($Alias | ForEach-Object { '"' + $_.Replace('"', '') + '"' }) -join ', ')
     '{{CEREBRO}}' = $Cerebro; '{{MODELO_LLM}}' = $(if ($Cerebro -eq 'ollama') { $ModeloLLM } else { '' })
     '{{SESION_ORCA}}' = $(if ($SesionOrca) { $SesionOrca } else { '' }); '{{VOZ}}' = $Voz; '{{INTERFAZ}}' = $Interfaz
+    '{{DETECTOR}}' = $rutaDetector; '{{HUELLA_VOZ}}' = $rutaMiVoz; '{{HUELLA_MODELO}}' = $rutaHuella
 }
 foreach ($k in $valores.Keys) { $plantilla = $plantilla.Replace($k, $valores[$k]) }
 $configuracion = Join-Path $Destino 'config.toml'
@@ -244,6 +270,10 @@ $req = if ($Interfaz -eq 'simple') { 'requirements_poorzyr_ventana.txt' } else {
 if ($Interfaz -eq 'simple') { Set-Content "$venv\con_ventana.txt" 'si' } else { Remove-Item "$venv\con_ventana.txt" -ErrorAction SilentlyContinue }
 & "$venv\Scripts\python.exe" -m pip install --disable-pip-version-check -q -r (Join-Path $Destino $req)
 if ($LASTEXITCODE) { throw 'Falló la instalación de dependencias de Python.' }
+if ($ConDetector) {
+    & "$venv\Scripts\python.exe" -m pip install --disable-pip-version-check -q -r (Join-Path $Destino 'requirements_detector.txt')
+    if ($LASTEXITCODE) { throw 'Falló la instalación del detector (onnxruntime, tokenizers).' }
+}
 Copy-Item (Join-Path $Destino $req) "$venv\instalado.txt" -Force
 Write-Host "  OK   dependencias ($req)"
 
@@ -274,4 +304,5 @@ Write-Host "  Probar sin enviar nada:  $Destino\poorzyr.cmd"
 Write-Host "  Revisar todo:            $Destino\poorzyr.cmd --comprobar"
 Write-Host "  Probar por escrito:      $Destino\poorzyr.cmd --texto `"$Nombre, hola`""
 Write-Host "  Usarlo de verdad:        $Destino\poorzyr.cmd --enviar"
+if ($rutaHuella) { Write-Host "  Que solo te atienda a ti: $Destino\poorzyr.cmd --registrar-voz  (una vez, unos 40 s)" }
 Write-Host "Modo pasivo hasta que digas «$Nombre, …». Silenciar: Ctrl+Alt+M."

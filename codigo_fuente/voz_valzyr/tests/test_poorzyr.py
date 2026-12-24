@@ -125,7 +125,8 @@ def test_plantilla_poorzyr_es_valida(tmp_path):
                          "{{NOMBRE_VISIBLE}}": "Beetlejuice", "{{TITULO_ORCA}}": "Beetlejuice",
                          "{{ALIAS}}": '"Vital Use", "Bitelchus"',
                          "{{CEREBRO}}": "ollama", "{{MODELO_LLM}}": "qwen3:4b", "{{SESION_ORCA}}": "",
-                         "{{VOZ}}": "windows", "{{INTERFAZ}}": "consola"}.items():
+                         "{{VOZ}}": "windows", "{{INTERFAZ}}": "consola",
+                         "{{DETECTOR}}": "", "{{HUELLA_VOZ}}": "", "{{HUELLA_MODELO}}": ""}.items():
         texto = texto.replace(clave, valor)
     ruta = tmp_path / "config.toml"
     ruta.write_text(texto, encoding="utf-8")

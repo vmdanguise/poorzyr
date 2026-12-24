@@ -13,6 +13,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
+from .respuesta import FORMATO
 from .texto import partir
 
 # Windows admite 32.767 caracteres por línea de comandos, contando los que se escapan.
@@ -29,6 +30,10 @@ def buscar_orca(configurado: str) -> str:
         os.environ.get("ORCA_CLI_COMMAND", ""),
         os.path.expandvars(r"%LOCALAPPDATA%\Programs\orca\resources\bin\orca.exe"),
         shutil.which("orca.exe") or "",
+        shutil.which("orca") or "",
+        "/Applications/Orca.app/Contents/Resources/bin/orca",
+        os.path.expanduser("~/.local/bin/orca"),
+        "/opt/Orca/resources/bin/orca",
     ]
     for candidato in candidatos:
         if candidato and Path(candidato).is_file():
@@ -94,6 +99,8 @@ class EntregaOrca:
 
     def entregar(self, texto: str) -> str | None:
         peticion = None
+        if self._espera > 0:  # la respuesta se dirá en voz alta: se pide síntesis hablada + detalle escrito
+            texto = f"{texto}\n\n{FORMATO}"
         for parte in partir(texto, MAXIMO_CARACTERES):
             peticion = self._enviar(parte)
         if self._espera <= 0 or not peticion:

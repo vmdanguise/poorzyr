@@ -43,11 +43,24 @@ titulo = "{{TITULO_ORCA}}"        # nombre del chat del bot en Orca; vacío = el
 ejecutable = ""
 esperar_respuesta_s = 120         # espera la respuesta del bot y la dice en voz alta (0 = no esperar)
 
+[modelos]                         # solo con Orca: el chat del bot usa un modelo base barato y rápido (p. ej. Haiku)
+elegir = true                     # «pensalo bien» -> medio; «pensá mucho / a fondo» -> alto; «con Opus/Kimi…» -> ese
+preguntar = true                  # antes de usar otro modelo pregunta «¿Te parece bien?» (respondé «sí», «con Sonnet» o «normal»)
+medio = "litellm-gateway/claude-sonnet-5-6"
+alto = "litellm-gateway/claude-opus-5-5"
+gratis = "opencode/deepseek-v4.1-flash-free"   # nunca se usa si el tema es delicado (seguridad, claves, dinero, clientes)
+
 [seguridad]
-guardia = true
-confirmar_riesgo = true
+guardia = true                    # bloquea intentos de prompt injection
+confirmar_riesgo = true           # lo drástico pide «NOMBRE, confirmo» o «NOMBRE, de la otra forma» (alternativa segura)
 espera_confirmacion_s = 30
 max_caracteres = 600
+ocultar_datos = true              # mails, tarjetas, CBU, claves… no llegan al cerebro; se reponen en la respuesta
+detector = '{{DETECTOR}}'         # opcional (instalar.ps1 -ConDetector): Llama Prompt Guard 2 86M, +0,8 s y ~1 GB RAM; vacío = solo reglas
+detector_umbral = 0.5
+huella_voz = '{{HUELLA_VOZ}}'     # solo atiende tu voz; regístrala con: poorzyr.cmd --registrar-voz
+huella_modelo = '{{HUELLA_MODELO}}'
+huella_umbral = 0.5               # 0 a 1; más alto = más estricto (si no te reconoce, bájalo a 0.4)
 
 [voz]
 salida = "{{VOZ}}"                # "windows" (voz de Windows, sin descargas) o "ninguna"

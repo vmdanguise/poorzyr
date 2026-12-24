@@ -1,6 +1,6 @@
 # Informe técnico: VALZYR
 
-Fecha: 22/12/2026. Documento para replicar a VALZYR en otra PC.
+Fecha: 22/12/2026 (POORZYR actualizado el 23/12/2026). Documento para replicar a VALZYR en otra PC.
 
 ## 1. Qué es VALZYR y qué se puede replicar
 
@@ -157,7 +157,22 @@ Las cifras de "mínimo" y "recomendado" son **estimaciones** hechas a partir del
 - `[correcciones]`: pares "palabra mal oída = palabra correcta".
 - `[ventana]`: tamaño y escala del holograma, y tipo de cabeza.
 
-## 8. Advertencias
+## 8. POORZYR: seguridad, respuestas y modelos (23/12/2026)
+
+POORZYR es la versión solo CPU (oído Parakeet TDT v3 Q8, voz del sistema, círculo de estado). Se instala con `instalar.ps1` (Windows) o `instalar.sh` (macOS/Linux; compila `transcribe-cpp`, pide macOS 14+ para la ventana). Cada pedido pasa por estas capas, en orden:
+
+| Capa | Módulo | Coste | Qué hace |
+|---|---|---|---|
+| Solo tu voz | `huella_voz.py` (CAM++ 27 MB, `sherpa-onnx`) | ~25 ms | Compara el primer trozo con `registros\mi_voz.json` (umbral 0,5; misma voz 0,76–0,92, otra 0,30–0,37). Otra voz se descarta sin transcribir |
+| Guardia | `guardia.py` (reglas) | ~0 ms | Bloquea inyecciones; lo delicado pide «NOMBRE, confirmo» y propone otra forma («NOMBRE, de la otra forma») |
+| Detector (opcional) | `detector.py` (Llama Prompt Guard 2 86M, ONNX) | ~0,8 s, ~1 GB | Solo agrega confirmaciones. Apagado por defecto (`-ConDetector`). Built with Llama, licencia Llama 4 |
+| Datos ocultos | `ofuscador.py` (reglas) | ~0 ms | Mail, tarjeta (Luhn), CBU, CUIT, DNI, teléfono, IP, claves, contraseñas y usuario de Windows -> `[MAIL_1]`…; se reponen en la respuesta. Probado con Beetlejuice |
+| Modelo | `modelos.py` (reglas) | ~0 ms | Base barato (Haiku); «pensalo bien» -> Sonnet 5.6; «pensá mucho / a fondo» -> Opus 5.5; nombrado -> ese; gratis nunca si el tema es delicado. Pregunta antes; el bot delega en un subagente |
+| Respuesta | `respuesta.py` | ~0 ms | Pide `VOZ:` (1–2 frases, se dice) y `TEXTO:` (detalle, solo por escrito) |
+
+Las descargas se fijan a un commit y se verifica su SHA-256. Secciones nuevas de `config.toml`: `[seguridad]` (`ocultar_datos`, `detector`, `detector_umbral`, `huella_voz`, `huella_modelo`, `huella_umbral`) y `[modelos]` (`elegir`, `preguntar`, `medio`, `alto`, `gratis`).
+
+## 9. Advertencias
 
 - **El nombre filtra, pero no es un candado:** si alguien dice "VALZYR" cerca del micrófono, también se envía. Para algo privado, silenciar con `Ctrl+Alt+M`.
 - El texto llega al bot como orden de la persona y sin revisión previa. Si Whisper oye mal, la orden puede ir mal.
