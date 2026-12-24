@@ -95,6 +95,11 @@ class Segmentador:
         return self._en_frase
 
     @property
+    def frase(self) -> int:
+        """Número de la frase en curso (o de la última)."""
+        return self._frase
+
+    @property
     def segundos_para_cerrar(self) -> float:
         """Cuánto silencio falta para dar la frase por terminada."""
         return (self.cuadros_fin - self._silencio) / CUADROS_POR_SEGUNDO

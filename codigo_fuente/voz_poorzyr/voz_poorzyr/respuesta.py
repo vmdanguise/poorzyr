@@ -28,6 +28,19 @@ class Respuesta:
         return self.voz or self.dicha
 
 
+def frases(voz: str) -> list[str]:
+    return [f for f in _FIN_FRASE.split(voz) if f.strip()]
+
+
+def frases_listas(parcial: str) -> list[str]:
+    """Mientras el bot escribe: las frases de la parte «VOZ:» que ya están completas, para decirlas sin esperar.
+
+    La última solo cuenta cuando ya empezó otra o empezó «TEXTO:» (si no, puede estar a medio escribir).
+    """
+    lista = frases(separar(parcial).voz)
+    return lista if TEXTO_EMPEZADO.search(parcial) else lista[:-1]
+
+
 def separar(texto: str) -> Respuesta:
     texto = texto.strip()
     partes = _TEXTO.split(texto, maxsplit=1)

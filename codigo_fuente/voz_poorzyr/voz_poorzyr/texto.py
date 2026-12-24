@@ -71,6 +71,13 @@ def desde_nombre(texto: str, nombre: str, alias: tuple[str, ...] = ()) -> str | 
     return None
 
 
+def nombra(texto: str, nombre: str, alias: tuple[str, ...] = ()) -> bool:
+    """¿Aparece el nombre en cualquier parte del texto? (para interrumpir: «…bla bla Rayita para…»)."""
+    buscados = [_como_suena(re.sub(r"\W+", "", forma)) for forma in (nombre, *alias) if forma.strip()]
+    palabras = list(re.finditer(r"\w+", texto))
+    return any(_fin_del_nombre(palabras, i, buscados) is not None for i in range(len(palabras)))
+
+
 def _fin_del_nombre(palabras: list[re.Match], i: int, buscados: list[str]) -> int | None:
     """Si el nombre empieza en la palabra `i` (solo, o partido en hasta 3 palabras: «Val Sir»), dónde termina."""
     for cuantas in (1, 2, 3):

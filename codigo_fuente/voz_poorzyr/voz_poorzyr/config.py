@@ -72,6 +72,19 @@ class Config:
     rapidas: bool = True
     robot: bool = False  # interfaz simple: robot animado en vez del círculo
     programas: dict | None = None
+    # Mientras habla sigue escuchando: «NOMBRE» o «para» la hacen callar (si no, el micrófono se pausa).
+    interrumpir: bool = True
+    # Modo activo: tras responder, durante estos segundos se le habla sin repetir el nombre (0 = siempre el nombre).
+    activo_s: float = 20.0
+    # Llamadas: si otro programa usa el micrófono, no escucha ni habla. Los de la lista no cuentan como llamada.
+    detectar_llamadas: bool = True
+    no_son_llamada: tuple[str, ...] = ()
+    # Memoria a pedido («acordate de que…») y registro de acciones («¿qué hiciste hoy?»).
+    memoria: bool = True
+    # Clave de administración (--crear-clave): sin el archivo, no se pide. Caduca al bloquear la pantalla
+    # o tras estos minutos sin pedidos (0 = solo al bloquear la pantalla).
+    clave_archivo: Path = RAIZ / "registros" / "clave.json"
+    clave_caduca_min: float = 10.0
 
 
 def _ruta(texto: str) -> Path:
@@ -144,6 +157,13 @@ def cargar(ruta: Path = RAIZ / "config.toml") -> Config:
         rapidas=bool(datos.get("rapidas", {}).get("activar", True)),
         robot=bool(ventana.get("robot", False)),
         programas={k: v for k, v in datos.get("rapidas", {}).items() if isinstance(v, str)} or None,
+        interrumpir=bool(voz.get("interrumpir", True)),
+        activo_s=float(escucha.get("activo_s", 20)),
+        detectar_llamadas=bool(microfono.get("detectar_llamadas", True)),
+        no_son_llamada=tuple(n.lower() for n in microfono.get("no_son_llamada", ())),
+        memoria=bool(datos.get("memoria", {}).get("activar", True)),
+        clave_archivo=_ruta(seguridad["clave"]) if seguridad.get("clave") else RAIZ / "registros" / "clave.json",
+        clave_caduca_min=float(seguridad.get("clave_caduca_min", 10)),
     )
 
 
