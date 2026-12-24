@@ -43,7 +43,7 @@ def buscar_orca(configurado: str) -> str:
 
 
 class EntregaOrca:
-    """Con `sesion` vacía busca el chat cuyo título es `titulo`; con `titulo` vacío toma el del chat de `sesion`.
+    """Con `sesion` vacía usa el chat Home del bot `titulo` (o el chat con ese título); con `titulo` vacío toma el de `sesion`.
 
     Con `esperar_respuesta_s` > 0, `entregar` espera a que el bot conteste y devuelve su respuesta (para decirla en voz alta).
     """
@@ -54,11 +54,21 @@ class EntregaOrca:
         if not sesion or "REEMPLAZAR" in sesion:
             if not titulo:
                 raise ErrorEntrega("Pon en config.toml, [orca], el ID del chat (sesion) o el nombre del bot (titulo).")
-            sesion = self._buscar_chat(titulo)
+            sesion = self._chat_home(titulo) or self._buscar_chat(titulo)
         elif not titulo:
             titulo = self._titulo_de(sesion)
         self.sesion = sesion
         self.titulo = titulo
+
+    def _chat_home(self, bot: str) -> str | None:
+        """El chat Home del bot, abierto. None si no hay un bot con ese nombre: entonces se busca un chat por título."""
+        datos = self._llamar("bot", "chats", "--bot", bot)
+        chats = datos.get("result", {}).get("chats", []) if datos.get("ok") else []
+        home = next((c["id"] for c in chats if c.get("home")), None)
+        if not home:
+            return None
+        self._llamar("bot", "chats", "open", home, "--bot", bot)  # tras reiniciar Orca puede no tener pestaña
+        return f"orca_session_id:{home}"
 
     def _buscar_chat(self, titulo: str) -> str:
         datos = self._llamar("agent", "list")
@@ -90,6 +100,13 @@ class EntregaOrca:
         if not datos.get("ok"):
             raise ErrorEntrega(_mensaje(datos))
         resultado = datos["result"]
+        if resultado["kind"] == "chat" and not resultado["places"]:
+            # Al reiniciar, Orca puede dejar el chat del bot sin pestaña: se vuelve a abrir.
+            self._llamar("bot", "chats", "open", self.sesion.removeprefix("orca_session_id:"), "--bot", self.titulo)
+            datos = self._llamar("agent", "show", self.sesion)
+            if not datos.get("ok"):
+                raise ErrorEntrega(_mensaje(datos))
+            resultado = datos["result"]
         titulos = {lugar.get("title") for lugar in resultado["places"]}
         if resultado["kind"] != "chat" or titulos != {self.titulo}:
             raise ErrorEntrega(

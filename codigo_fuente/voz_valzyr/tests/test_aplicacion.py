@@ -171,6 +171,16 @@ def test_busca_el_chat_por_el_nombre_del_bot(monkeypatch, tmp_path):
         EntregaOrca("", "Otro", str(ejecutable))
 
 
+def test_sin_sesion_usa_y_abre_el_chat_home_del_bot(monkeypatch, tmp_path):
+    ejecutable = tmp_path / "orca.exe"
+    ejecutable.touch()
+    llamadas = []
+    chats = {"ok": True, "result": {"chats": [{"id": "otro", "home": False}, {"id": "casa", "home": True}]}}
+    monkeypatch.setattr(EntregaOrca, "_llamar", lambda self, *a, **k: llamadas.append(a) or chats)
+    assert EntregaOrca("", "Beetlejuice", str(ejecutable)).sesion == "orca_session_id:casa"
+    assert llamadas[-1] == ("bot", "chats", "open", "casa", "--bot", "Beetlejuice")
+
+
 def test_toma_el_nombre_del_chat_de_la_sesion(monkeypatch, tmp_path):
     ejecutable = tmp_path / "orca.exe"
     ejecutable.touch()
@@ -190,10 +200,16 @@ def test_espera_y_devuelve_la_respuesta_del_bot(orca):
 def test_comprobar_acepta_solo_el_chat_esperado(orca):
     orca.respuestas = [_lugar("chat", "VALZYR")]
     assert "VALZYR" in orca.comprobar()
-    for respuesta in (_lugar("chat", "Otro"), _lugar("terminal", "VALZYR"), _lugar("chat")):
-        orca.respuestas = [respuesta]
+    for respuestas in ([_lugar("chat", "Otro")], [_lugar("terminal", "VALZYR")], [_lugar("chat"), {"ok": False}, _lugar("chat")]):
+        orca.respuestas = respuestas
         with pytest.raises(ErrorEntrega):
             orca.comprobar()
+
+
+def test_comprobar_reabre_el_chat_cerrado(orca):
+    orca.respuestas = [_lugar("chat"), {"ok": True}, _lugar("chat", "VALZYR")]
+    assert "VALZYR" in orca.comprobar()
+    assert orca.llamadas[1] == ("bot", "chats", "open", "abc", "--bot", "VALZYR")
 
 
 # --- Atajo ---

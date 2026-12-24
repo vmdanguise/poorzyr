@@ -48,7 +48,7 @@ POORZYR puede hablarle a cualquier chat de Orca, no solo a VALZYR, y toma el nom
 powershell -ExecutionPolicy Bypass -File instalar.ps1 -Version poorzyr -Cerebro orca -Bot Beetlejuice
 ```
 
-Con `[escucha] nombre = ""`, al arrancar se llama como el chat enlazado (`[orca] sesion` o `titulo`), así que se le habla con «Beetlejuice, …». `[escucha] alias` lista cómo oye mal el motor ese nombre: Parakeet entiende «Beetlejuice» como «Vital Use» o «V Telchus», y el instalador ya los incluye. Con `[orca] esperar_respuesta_s` (120 por defecto en POORZYR), espera la respuesta del bot y la dice con la voz de Windows.
+Con `[orca] sesion = ""` usa siempre el chat **Home** del bot y lo reabre si Orca lo cerró. Con `[escucha] nombre = ""`, al arrancar se llama como el chat enlazado (`[orca] sesion` o `titulo`), así que se le habla con «Beetlejuice, …». `[escucha] alias` lista cómo oye mal el motor ese nombre: Parakeet entiende «Beetlejuice» como «Vital Use» o «V Telchus», y el instalador ya los incluye. Con `[orca] esperar_respuesta_s` (120 por defecto en POORZYR), espera la respuesta del bot y la dice con la voz de Windows.
 
 ## Modos de escucha
 

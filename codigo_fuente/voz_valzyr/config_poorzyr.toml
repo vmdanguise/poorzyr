@@ -38,7 +38,7 @@ contexto_tokens = 2048            # contexto corto = menos RAM
 alma = ""                         # vacío = personalidad corta incluida; o ruta a un SOUL.md
 
 [orca]
-sesion = "{{SESION_ORCA}}"        # ID del chat del bot; vacío = el chat que se llame como titulo
+sesion = "{{SESION_ORCA}}"        # vacío (recomendado) = el chat Home del bot «titulo»; o el ID de otro chat
 titulo = "{{TITULO_ORCA}}"        # nombre del chat del bot en Orca; vacío = el del chat de sesion
 ejecutable = ""
 esperar_respuesta_s = 120         # espera la respuesta del bot y la dice en voz alta (0 = no esperar)
