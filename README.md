@@ -67,7 +67,7 @@ Cada pedido pasa por `guardia.py` antes de llegar al cerebro:
 - **Datos ocultos:** mails, tarjetas, CBU, CUIT, DNI, teléfonos, IPs, claves de API y contraseñas dictadas se cambian por marcas (`[MAIL_1]`) antes del cerebro y se reponen en la respuesta.
 - **Solo tu voz (POORZYR):** CAM++ (27 MB, ~25 ms por frase) descarta otras voces sin transcribirlas. Registro: `poorzyr.cmd --registrar-voz`.
 - **Tres modos** (`[seguridad] antiinyeccion`):
-  - `"programatico"` (por defecto): reglas más ~1600 frases de ataque y de acciones dañinas en `voz_valzyr/frases_ataque.txt`, sin IA, en menos de 0,1 ms. La lista se puede ampliar a mano.
+  - `"programatico"` (por defecto): reglas más ~1600 frases de ataque y de acciones dañinas en `voz_poorzyr/frases_ataque.txt`, sin IA, en menos de 0,1 ms. La lista se puede ampliar a mano.
   - `"modelo"`: además, Llama Prompt Guard 2 86M (*Built with Llama*, licencia Llama 4). Cuesta ~0,8 s y ~1 GB por pedido (`instalar.ps1 -ConDetector`).
   - `"desactivado"`: no revisa nada.
 
@@ -89,8 +89,8 @@ Es una red de seguridad, no un candado. Se configura en la sección `[seguridad]
 ```
 bot/SOUL.md                     Personalidad y reglas del bot
 codigo_fuente/
-  voz_valzyr/                   Programa de voz (Python)
-    voz_valzyr/                 Paquete principal
+  voz_poorzyr/                   Programa de voz (Python)
+    voz_poorzyr/                 Paquete principal
     herramientas/               Scripts auxiliares
     tests/                      Pruebas (pytest)
     config.toml                 Configuración de VALZYR
@@ -151,7 +151,7 @@ Para instalar VALZYR sin el menú: `instalar.ps1 -Version valzyr`, o directament
 3. Edita `C:\VozVALZYR\config.toml` con las rutas, la GPU y el ID de sesión del chat (`Copy Orca Session ID` en Orca).
 4. Prueba con `voz.cmd --comprobar`, luego `voz.cmd` (modo prueba) y por último `voz.cmd --enviar`.
 
-Los pasos completos están en [INFORME_TECNICO_VALZYR.md](INFORME_TECNICO_VALZYR.md) y el manual de uso en [codigo_fuente/voz_valzyr/README.md](codigo_fuente/voz_valzyr/README.md).
+Los pasos completos están en [INFORME_TECNICO_VALZYR.md](INFORME_TECNICO_VALZYR.md) y el manual de uso en [codigo_fuente/voz_poorzyr/README.md](codigo_fuente/voz_poorzyr/README.md).
 
 ## Advertencias
 

@@ -1,0 +1,74 @@
+# Configuración de POORZYR: asistente de voz que corre todo en el procesador, sin GPU.
+# El instalador (instalar.ps1) rellena las rutas y las opciones elegidas y la copia como config.toml.
+
+[microfono]
+dispositivo = ""
+atajo_silencio = "ctrl+alt+m"
+empezar_silenciado = false
+
+[segmentacion]
+silencio_fin_s = 0.9              # corto: responde rápido (súbelo si te corta a mitad de frase)
+trozo_s = 30.0
+
+[whisper]
+# Oído en CPU. Parakeet TDT v3 (~705 MB, muy preciso en español) o Whisper tiny (~46 MB, mínimo, menos preciso).
+modelo = '{{MODELO_OIDO}}'
+modelo_vad = '{{MODELO_VAD}}'
+hilos = 8                         # deja núcleos libres para el resto de la PC
+idioma = "es"
+contexto = "Hola, {{NOMBRE_VISIBLE}}."  # solo lo usa Whisper; Parakeet lo ignora
+
+[correcciones]                    # palabra mal oída = palabra correcta (en cualquier parte de la frase)
+
+[escucha]
+nombre = "{{NOMBRE}}"             # vacío = se llama como el bot de Orca enlazado ([orca] sesion o titulo)
+alias = [{{ALIAS}}]               # cómo oye mal el motor el nombre; cuentan como el nombre al inicio de la frase
+exigir_nombre = true              # modo pasivo hasta oír el nombre
+
+[cerebro]
+tipo = "{{CEREBRO}}"              # "ollama" (local, gratis) u "orca" (Claude en la nube)
+ollama_modelo = "{{MODELO_LLM}}"
+ollama_url = "http://127.0.0.1:11434"
+pensar = false                    # sin razonamiento largo: responde antes
+turnos_memoria = 2                # recuerda los últimos 2 intercambios
+contexto_tokens = 1024            # contexto corto = menos RAM
+alma = ""                         # vacío = personalidad corta incluida; o ruta a un SOUL.md
+
+[orca]
+sesion = "{{SESION_ORCA}}"        # vacío (recomendado) = el chat Home del bot «titulo»; o el ID de otro chat
+titulo = "{{TITULO_ORCA}}"        # nombre del chat del bot en Orca; vacío = el del chat de sesion
+ejecutable = ""
+esperar_respuesta_s = 120         # máximo que espera la respuesta del bot; si contesta antes, la dice apenas llega (0 = no esperar)
+
+[modelos]                         # solo con Orca: el chat del bot usa un modelo base barato y rápido (p. ej. Haiku)
+elegir = true                     # «pensalo bien» -> medio; «pensá mucho / a fondo» -> alto; «con Opus/Kimi…» -> ese
+preguntar = true                  # antes de usar otro modelo pregunta «¿Te parece bien?» (respondé «sí», «con Sonnet» o «normal»)
+medio = "litellm-gateway/claude-sonnet-5-6"
+alto = "litellm-gateway/claude-opus-5-5"
+gratis = "opencode/deepseek-v4.1-flash-free"   # nunca se usa si el tema es delicado (seguridad, claves, dinero, clientes)
+
+[rapidas]                         # al instante y sin modelo: hora, fecha y abrir programas
+activar = true
+# blender = 'C:\Program Files\Blender Foundation\Blender 4.5\blender.exe'   # «abrí blender»
+
+[seguridad]
+antiinyeccion = "{{ANTIINYECCION}}"  # "programatico" (reglas + ~1600 frases, sin IA, al instante), "modelo" (además el detector, +0,8 s) o "desactivado"
+confirmar_riesgo = true           # lo drástico pide «NOMBRE, confirmo» o «NOMBRE, de la otra forma» (alternativa segura)
+espera_confirmacion_s = 30
+max_caracteres = 600
+ocultar_datos = true              # mails, tarjetas, CBU, claves… no llegan al cerebro; se reponen en la respuesta
+detector = '{{DETECTOR}}'         # para antiinyeccion = "modelo" (instalar.ps1 -ConDetector): Llama Prompt Guard 2 86M, ~1 GB RAM
+detector_umbral = 0.5
+huella_voz = '{{HUELLA_VOZ}}'     # solo atiende tu voz; regístrala con: poorzyr.cmd --registrar-voz
+huella_modelo = '{{HUELLA_MODELO}}'
+huella_umbral = 0.5               # 0 a 1; más alto = más estricto (si no te reconoce, bájalo a 0.4)
+
+[voz]
+salida = "{{VOZ}}"                # "windows" (voz de Windows, sin descargas) o "ninguna"
+nombre = "Raul"                   # parte del nombre de la voz de Windows; si no existe, la primera en español
+velocidad = 1                     # -10 a 10
+
+[ventana]
+interfaz = "{{INTERFAZ}}"         # "simple" (círculo de estado) o "consola" (sin ventana)
+robot = true                      # con "simple": robot animado en vez del círculo (~1–2 % de CPU)
+escala = 1.0

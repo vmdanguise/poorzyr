@@ -5,7 +5,7 @@
 set -euo pipefail
 
 AQUI="$(cd "$(dirname "$0")" && pwd)"
-FUENTE="$AQUI/codigo_fuente/voz_valzyr"
+FUENTE="$AQUI/codigo_fuente/voz_poorzyr"
 DESTINO="$HOME/POORZYR"; BOT=""; OIDO="parakeet"; INTERFAZ="simple"; HUELLA=1; DETECTOR=0
 
 while [ $# -gt 0 ]; do
@@ -56,7 +56,7 @@ HF="https://huggingface.co"
 
 echo "Copiando el código a $DESTINO"
 mkdir -p "$DESTINO"
-(cd "$FUENTE" && tar --exclude .venv --exclude __pycache__ --exclude .pytest_cache --exclude registros -cf - .) | (cd "$DESTINO" && tar -xf -)
+(cd "$FUENTE" && tar --exclude .venv --exclude __pycache__ --exclude .pytest_cache --exclude registros --exclude tests --exclude ./config.toml -cf - .) | (cd "$DESTINO" && tar -xf -)
 
 if [ "$OIDO" = "tiny" ]; then
   RUTA_OIDO=$(bajar whisper-tiny whisper-tiny-Q8_0.gguf "$HF/handy-computer/whisper-tiny-gguf/resolve/6687f30c99641ee265df421e582354adbc8848fc/whisper-tiny-Q8_0.gguf" 325b9c7997cd1eff81ef709d55766565e71be696130cc3a3d444713798706834)
@@ -88,18 +88,19 @@ for c in /Applications/Orca.app/Contents/Resources/bin/orca "$HOME/.local/bin/or
 done
 if [ -n "$ORCA" ]; then
   CEREBRO="orca"
-  [ -n "$BOT" ] || read -rp "Nombre del chat del bot en Orca (p. ej. Beetlejuice): " BOT
+  [ -n "$BOT" ] || read -rp "Nombre del chat del bot en Orca (p. ej. Rayita): " BOT
 else
   CEREBRO="ollama"; echo "No encontré Orca: uso Ollama (instálalo desde https://ollama.com y ejecuta: ollama pull qwen3:4b)."
 fi
-NOMBRE_VISIBLE="${BOT:-VALZYR}"
+NOMBRE_VISIBLE="${BOT:-POORZYR}"
 ALIAS=""
 case "$(echo "$NOMBRE_VISIBLE" | tr '[:upper:]' '[:lower:]')" in
   beetlejuice) ALIAS='"Vital Use", "Vital Yues", "V Telchus", "V Telius", "Bitelchus", "Bitelyus", "Bitlejuice", "Betelgeuse", "Beat I just", "Brittel Juice", "Britel Juice", "Brittle Juice", "Vita", "Retal Yuce", "Meet Dios", "Beta Juice"' ;;
-  valzyr) ALIAS='"Valsir", "Valzir", "Balsir", "Valcir", "Balcir", "Balzir"' ;;
+  rayita) ALIAS='"Rejita", "Reyita", "Rallita", "Dryita", "Charaita", "Chara Yita", "Cherrayita"' ;;
+  poorzyr) ALIAS='"Poorcir", "Poor Sir", "Porcir", "Poorsir", "Purcir", "Porsir"' ;;
 esac
 
-export DESTINO RUTA_OIDO RUTA_VAD RUTA_DETECTOR RUTA_HUELLA RUTA_MI_VOZ NOMBRE_VISIBLE ALIAS CEREBRO INTERFAZ BOT
+export FUENTE DESTINO RUTA_OIDO RUTA_VAD RUTA_DETECTOR RUTA_HUELLA RUTA_MI_VOZ NOMBRE_VISIBLE ALIAS CEREBRO INTERFAZ BOT
 [ -f "$DESTINO/config.toml" ] && cp -f "$DESTINO/config.toml" "$DESTINO/config.toml.anterior"
 "$PY" - <<'FIN'
 import os, pathlib
@@ -115,10 +116,12 @@ valores = {
     "{{HUELLA_VOZ}}": e["RUTA_MI_VOZ"], "{{HUELLA_MODELO}}": e["RUTA_HUELLA"],
 }
 destino = pathlib.Path(e["DESTINO"])
-texto = (destino / "config_poorzyr.toml").read_text(encoding="utf-8")
+texto = (pathlib.Path(e["FUENTE"]) / "config.toml").read_text(encoding="utf-8")
 for clave, valor in valores.items():
     texto = texto.replace(clave, valor)
 texto = texto.replace('nombre = "Raul"', 'nombre = ""')  # la voz de Windows no existe aquí: la del sistema en español
+hilos = max(1, min(8, (os.cpu_count() or 4) - 2))  # deja al menos 2 hilos libres para el resto de la PC
+texto = texto.replace("hilos = 8 ", f"hilos = {hilos} ")
 (destino / "config.toml").write_text(texto, encoding="utf-8")
 FIN
 echo "  OK   config.toml"
@@ -134,7 +137,7 @@ echo "  OK   dependencias ($REQ)"
 cat > "$DESTINO/poorzyr.sh" <<'FIN'
 #!/usr/bin/env bash
 # POORZYR: --enviar, --comprobar, --registrar-voz, --texto "frase", --archivo audio.wav
-cd "$(dirname "$0")" && PYTHONPATH="$PWD" exec .venv/bin/python -m voz_valzyr "$@"
+cd "$(dirname "$0")" && PYTHONPATH="$PWD" exec .venv/bin/python -m voz_poorzyr "$@"
 FIN
 chmod +x "$DESTINO/poorzyr.sh"
 

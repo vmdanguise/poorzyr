@@ -1,11 +1,10 @@
-﻿# Instalador de VALZYR / POORZYR.
+# Instalador de POORZYR (Windows; en macOS y Linux: instalar.sh). Todo corre en el procesador, sin GPU.
 #   Con menú:        powershell -ExecutionPolicy Bypass -File instalar.ps1
-#   Sin preguntas:   powershell -ExecutionPolicy Bypass -File instalar.ps1 -Version poorzyr -Oido parakeet -Cerebro ollama -ModeloLLM qwen3.5:4b -Voz windows -Interfaz simple -Destino C:\POORZYR
+#   Sin preguntas:   powershell -ExecutionPolicy Bypass -File instalar.ps1 -Oido parakeet -Cerebro ollama -ModeloLLM qwen3.5:4b -Voz windows -Interfaz simple -Destino C:\POORZYR
 #   Enlazado a un bot de Orca (el asistente toma su nombre):
-#                    powershell -ExecutionPolicy Bypass -File instalar.ps1 -Version poorzyr -Cerebro orca -Bot Beetlejuice
+#                    powershell -ExecutionPolicy Bypass -File instalar.ps1 -Cerebro orca -Bot Rayita
 param(
-    [ValidateSet('', 'valzyr', 'poorzyr')][string]$Version = '',
-    [string]$Destino = '',
+    [string]$Destino = 'C:\POORZYR',
     [ValidateSet('', 'parakeet', 'tiny')][string]$Oido = '',
     [ValidateSet('', 'ollama', 'orca')][string]$Cerebro = '',
     [string]$ModeloLLM = '',
@@ -21,7 +20,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $aqui = Split-Path -Parent $MyInvocation.MyCommand.Path
-$fuente = Join-Path $aqui 'codigo_fuente\voz_valzyr'
+$fuente = Join-Path $aqui 'codigo_fuente\voz_poorzyr'
 
 # Modelos de voz a texto: los mismos archivos (y huellas) que descarga el dictado de Orca.
 $modelos = @{
@@ -55,10 +54,6 @@ $cerebros = @(
     @{ Id = 'qwen3:8b';       GB = 5.2; RAM = 9;  Nota = 'más capaz, lento en CPU' }
     @{ Id = 'qwen3.5:9b';     GB = 6.6; RAM = 11; Nota = 'más capaz, lento en CPU' }
     @{ Id = 'qwen3:14b';      GB = 9.3; RAM = 14; Nota = 'grande: en CPU tarda varios segundos por frase' }
-    @{ Id = 'qwen3.5:27b';    GB = 17;  RAM = 24; Nota = 'muy grande: pensado para GPU o mucha RAM' }
-    @{ Id = 'qwen3.6:27b';    GB = 18;  RAM = 24; Nota = 'muy grande: pensado para GPU o mucha RAM' }
-    @{ Id = 'qwen3:32b';      GB = 20;  RAM = 28; Nota = 'muy grande: pensado para GPU' }
-    @{ Id = 'deepseek-r1:32b'; GB = 20; RAM = 28; Nota = 'razonador grande: pensado para GPU' }
 )
 
 function Elegir([string]$pregunta, [object[]]$opciones, [int]$porDefecto = 1) {
@@ -82,7 +77,6 @@ function Equipo {
         Hilos    = [int]$cpu.NumberOfLogicalProcessors
         RamTotal = [math]::Round($so.TotalVisibleMemorySize / 1MB, 1)
         RamLibre = [math]::Round($so.FreePhysicalMemory / 1MB, 1)
-        Gpus     = (Get-CimInstance Win32_VideoController | ForEach-Object Name) -join ', '
     }
 }
 
@@ -124,8 +118,9 @@ function Ollama-Exe {
 
 function Copiar-Codigo([string]$destino, [string[]]$excluir = @()) {
     New-Item -ItemType Directory -Force $destino | Out-Null
-    $opciones = @($fuente, $destino, '/E', '/NFL', '/NDL', '/NJH', '/NJS', '/NP', '/XD', '.venv', '__pycache__', '.pytest_cache', 'registros')
-    if ($excluir) { $opciones += @('/XF') + $excluir }
+    # config.toml es la plantilla: nunca se copia encima de la config instalada (se escribe aparte, rellena).
+    $opciones = @($fuente, $destino, '/E', '/NFL', '/NDL', '/NJH', '/NJS', '/NP', '/XD', '.venv', '__pycache__', '.pytest_cache', 'registros', 'tests')
+    $opciones += @('/XF', 'config.toml') + $excluir
     & robocopy @opciones | Out-Null
     if ($LASTEXITCODE -ge 8) { throw "No se pudo copiar el código a $destino (robocopy $LASTEXITCODE)." }
 }
@@ -134,31 +129,14 @@ function Copiar-Codigo([string]$destino, [string[]]$excluir = @()) {
 if (-not (Get-Command python -ErrorAction SilentlyContinue)) { throw 'Falta Python 3.13 en el PATH (instálalo marcando "Add to PATH").' }
 $pc = Equipo
 Write-Host ''
-Write-Host '=== Instalador de VALZYR / POORZYR ===' -ForegroundColor Green
+Write-Host '=== Instalador de POORZYR ===' -ForegroundColor Green
 Write-Host "Equipo: $($pc.Cpu) · $($pc.Hilos) hilos · RAM $($pc.RamTotal) GB (libre ahora $($pc.RamLibre) GB)"
-Write-Host "Gráficos: $($pc.Gpus)"
-
-if (-not $Version) {
-    $i = Elegir '¿Qué versión quieres instalar?' @(
-        'POORZYR  · económica: todo en CPU, sin GPU. Oído ligero, cerebro local (Ollama) o Orca, voz de Windows, interfaz mínima.',
-        'VALZYR   · completa: Whisper large en GPU, Claude en Orca, voz Supertonic y holograma 3D. Necesita GPU con Vulkan.'
-    ) 1
-    $Version = @('poorzyr', 'valzyr')[$i]
-}
-
-if ($Version -eq 'valzyr') {
-    if (-not $Destino) { $Destino = 'C:\VozVALZYR' }
-    & (Join-Path $aqui 'instalar_voz.ps1') -Destino $Destino
-    exit $LASTEXITCODE
-}
-
-# ------------------------------------------------------------------ POORZYR
-if (-not $Destino) { $Destino = 'C:\POORZYR' }
 
 # Cómo oye Parakeet algunos nombres en español (medido con la voz de Windows). Se pueden agregar más con -Alias.
 $aliasConocidos = @{
     'beetlejuice' = @('Vital Use', 'Vital Yues', 'V Telchus', 'V Telius', 'Bitelchus', 'Bitelyus', 'Bitlejuice', 'Betelgeuse', 'Beat I just', 'Brittel Juice', 'Britel Juice', 'Brittle Juice', 'Vita', 'Retal Yuce', 'Meet Dios', 'Beta Juice')
-    'valzyr'      = @('Valsir', 'Valzir', 'Balsir', 'Valcir', 'Balcir', 'Balzir')
+    'rayita'      = @('Rejita', 'Reyita', 'Rallita', 'Dryita', 'Charaita', 'Chara Yita', 'Cherrayita')
+    'poorzyr'     = @('Poorcir', 'Poor Sir', 'Porcir', 'Poorsir', 'Purcir', 'Porsir')
 }
 
 if (-not $Oido) {
@@ -214,7 +192,7 @@ if ($Cerebro -eq 'orca' -and -not $SesionOrca) {
         $i = Elegir 'Bot de Orca al que se enlaza (el asistente se llamará como él):' @($chats | ForEach-Object { $_.title }) 1
         $Bot = $chats[$i].title
     }
-    if (-not $Bot) { $Bot = Read-Host 'Nombre del chat del bot en Orca (p. ej. Beetlejuice)' }
+    if (-not $Bot) { $Bot = Read-Host 'Nombre del chat del bot en Orca (p. ej. Rayita)' }
     $elegido = @($chats | Where-Object { $_.title -eq $Bot })
     if ($elegido.Count -eq 1) {
         $SesionOrca = "orca_session_id:$($elegido[0].orcaSessionId)"
@@ -224,7 +202,7 @@ if ($Cerebro -eq 'orca' -and -not $SesionOrca) {
     }
 }
 $nombreElegido = [bool]$Nombre
-if (-not $Nombre) { $Nombre = if ($Bot) { $Bot } else { 'VALZYR' } }
+if (-not $Nombre) { $Nombre = if ($Bot) { $Bot } else { 'POORZYR' } }
 $Alias = @($Alias) + @($aliasConocidos[$Nombre.ToLower()]) | Where-Object { $_ } | Select-Object -Unique
 
 Write-Host ''
@@ -245,7 +223,7 @@ if (-not $SinHuellaVoz) {
     $rutaMiVoz = Join-Path $Destino 'registros\mi_voz.json'
 }
 
-$plantilla = Get-Content -Raw -Encoding UTF8 (Join-Path $Destino 'config_poorzyr.toml')
+$plantilla = Get-Content -Raw -Encoding UTF8 (Join-Path $fuente 'config.toml')
 $valores = @{
     '{{MODELO_OIDO}}' = $rutaOido; '{{MODELO_VAD}}' = $rutaVad
     # Enlazado a Orca, el nombre queda vacío: se toma del bot al arrancar, así sigue al chat si cambia de nombre.
@@ -258,6 +236,9 @@ $valores = @{
     '{{DETECTOR}}' = $rutaDetector; '{{ANTIINYECCION}}' = $(if ($rutaDetector) { 'modelo' } else { 'programatico' }); '{{HUELLA_VOZ}}' = $rutaMiVoz; '{{HUELLA_MODELO}}' = $rutaHuella
 }
 foreach ($k in $valores.Keys) { $plantilla = $plantilla.Replace($k, $valores[$k]) }
+# 8 hilos para el oído, salvo en equipos chicos: siempre deja al menos 2 libres para el resto de la PC.
+$hilos = [math]::Max(1, [math]::Min(8, $pc.Hilos - 2))
+$plantilla = $plantilla -replace '(?m)^hilos = 8 ', "hilos = $hilos "
 $configuracion = Join-Path $Destino 'config.toml'
 if (Test-Path $configuracion) { Copy-Item $configuracion "$configuracion.anterior" -Force }
 [IO.File]::WriteAllText($configuracion, $plantilla, (New-Object Text.UTF8Encoding $false))

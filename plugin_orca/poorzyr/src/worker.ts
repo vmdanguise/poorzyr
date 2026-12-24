@@ -13,7 +13,7 @@ export function rutas(carpeta: string, plataforma = process.platform) {
   const python = plataforma === 'win32'
     ? join(carpeta, '.venv', 'Scripts', 'pythonw.exe') // sin ventana de consola
     : join(carpeta, '.venv', 'bin', 'python')
-  return { python, argumentos: ['-m', 'voz_valzyr', '--enviar'] }
+  return { python, argumentos: ['-m', 'voz_poorzyr', '--enviar'] }
 }
 
 export default async function activate(orca: OrcaWorkerApi): Promise<void> {
