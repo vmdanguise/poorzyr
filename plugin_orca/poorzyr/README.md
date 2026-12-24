@@ -15,7 +15,7 @@ También está en la paleta: «POORZYR: encender / apagar». En Ajustes → Plug
 Instalar (lo hace `instalar.ps1`; Orca pide aprobar que el plugin ejecute código):
 
 ```powershell
-orca plugin install D:\valzyr\plugin_orca\poorzyr --json
+orca plugin install D:\poorzyr\plugin_orca\poorzyr --json
 ```
 
 Probar: `orca plugin validate .` y `orca plugin test .`.
