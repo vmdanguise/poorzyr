@@ -83,7 +83,11 @@ def _crear_protecciones(config: Config) -> dict:
         from .detector import DetectorAtaques
 
         protecciones["detector"] = DetectorAtaques(config.detector, config.detector_umbral)
-        print(f"Detector de prompt injection: {config.detector.name} (umbral {config.detector_umbral:.0%})")
+        print(f"Anti prompt injection: con modelo {config.detector.name} (umbral {config.detector_umbral:.0%})")
+    elif config.guardia:
+        print("Anti prompt injection: programático (reglas y lista de frases, sin IA)")
+    else:
+        print("Anti prompt injection: DESACTIVADO")
     if config.huella and not config.huella.exists():
         print("Tu voz no está registrada: atiende a cualquiera que diga el nombre. Regístrala con: poorzyr.cmd --registrar-voz")
     elif config.huella:
@@ -140,7 +144,7 @@ def _escuchar(config: Config, enviar: bool) -> int:
         print(f"Modo pasivo hasta oír «{config.nombre}, …»; lo demás se ignora y no se guarda.")
     print(
         f"{'ENVÍA AL CEREBRO (' + config.cerebro + ')' if enviar else 'MODO PRUEBA: no se envía nada'}. "
-        f"Guardia contra prompt injection: {'activa' if config.guardia else 'DESACTIVADA'}. "
+        f"Anti prompt injection: {config.antiinyeccion}. "
         f"Silenciar o activar: {config.atajo_silencio}.\n",
         flush=True,
     )

@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "poorzyr",
   "name": "POORZYR",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "description": "Háblale por voz a tu bot de Orca: abre POORZYR al abrir Orca y lo enciende o apaga desde un icono de la barra de estado.",
   "license": "MIT",
   "engines": {

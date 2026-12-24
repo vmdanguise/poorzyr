@@ -41,7 +41,7 @@ alma = ""                         # vacío = personalidad corta incluida; o ruta
 sesion = "{{SESION_ORCA}}"        # vacío (recomendado) = el chat Home del bot «titulo»; o el ID de otro chat
 titulo = "{{TITULO_ORCA}}"        # nombre del chat del bot en Orca; vacío = el del chat de sesion
 ejecutable = ""
-esperar_respuesta_s = 120         # espera la respuesta del bot y la dice en voz alta (0 = no esperar)
+esperar_respuesta_s = 120         # máximo que espera la respuesta del bot; si contesta antes, la dice apenas llega (0 = no esperar)
 
 [modelos]                         # solo con Orca: el chat del bot usa un modelo base barato y rápido (p. ej. Haiku)
 elegir = true                     # «pensalo bien» -> medio; «pensá mucho / a fondo» -> alto; «con Opus/Kimi…» -> ese
@@ -55,12 +55,12 @@ activar = true
 # blender = 'C:\Program Files\Blender Foundation\Blender 4.5\blender.exe'   # «abrí blender»
 
 [seguridad]
-guardia = true                    # bloquea intentos de prompt injection
+antiinyeccion = "{{ANTIINYECCION}}"  # "programatico" (reglas + ~1600 frases, sin IA, al instante), "modelo" (además el detector, +0,8 s) o "desactivado"
 confirmar_riesgo = true           # lo drástico pide «NOMBRE, confirmo» o «NOMBRE, de la otra forma» (alternativa segura)
 espera_confirmacion_s = 30
 max_caracteres = 600
 ocultar_datos = true              # mails, tarjetas, CBU, claves… no llegan al cerebro; se reponen en la respuesta
-detector = '{{DETECTOR}}'         # opcional (instalar.ps1 -ConDetector): Llama Prompt Guard 2 86M, +0,8 s y ~1 GB RAM; vacío = solo reglas
+detector = '{{DETECTOR}}'         # para antiinyeccion = "modelo" (instalar.ps1 -ConDetector): Llama Prompt Guard 2 86M, ~1 GB RAM
 detector_umbral = 0.5
 huella_voz = '{{HUELLA_VOZ}}'     # solo atiende tu voz; regístrala con: poorzyr.cmd --registrar-voz
 huella_modelo = '{{HUELLA_MODELO}}'

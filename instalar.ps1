@@ -255,7 +255,7 @@ $valores = @{
     '{{ALIAS}}' = (($Alias | ForEach-Object { '"' + $_.Replace('"', '') + '"' }) -join ', ')
     '{{CEREBRO}}' = $Cerebro; '{{MODELO_LLM}}' = $(if ($Cerebro -eq 'ollama') { $ModeloLLM } else { '' })
     '{{SESION_ORCA}}' = $(if ($SesionOrca) { $SesionOrca } else { '' }); '{{VOZ}}' = $Voz; '{{INTERFAZ}}' = $Interfaz
-    '{{DETECTOR}}' = $rutaDetector; '{{HUELLA_VOZ}}' = $rutaMiVoz; '{{HUELLA_MODELO}}' = $rutaHuella
+    '{{DETECTOR}}' = $rutaDetector; '{{ANTIINYECCION}}' = $(if ($rutaDetector) { 'modelo' } else { 'programatico' }); '{{HUELLA_VOZ}}' = $rutaMiVoz; '{{HUELLA_MODELO}}' = $rutaHuella
 }
 foreach ($k in $valores.Keys) { $plantilla = $plantilla.Replace($k, $valores[$k]) }
 $configuracion = Join-Path $Destino 'config.toml'

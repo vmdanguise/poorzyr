@@ -111,6 +111,7 @@ valores = {
     "{{TITULO_ORCA}}": e["BOT"] if orca else "", "{{ALIAS}}": e["ALIAS"], "{{CEREBRO}}": e["CEREBRO"],
     "{{MODELO_LLM}}": "" if orca else "qwen3:4b", "{{SESION_ORCA}}": "", "{{VOZ}}": "sistema",
     "{{INTERFAZ}}": e["INTERFAZ"], "{{DETECTOR}}": e["RUTA_DETECTOR"],
+    "{{ANTIINYECCION}}": "modelo" if e["RUTA_DETECTOR"] else "programatico",
     "{{HUELLA_VOZ}}": e["RUTA_MI_VOZ"], "{{HUELLA_MODELO}}": e["RUTA_HUELLA"],
 }
 destino = pathlib.Path(e["DESTINO"])

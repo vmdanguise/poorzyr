@@ -43,7 +43,7 @@ titulo = "VALZYR"                 # al arrancar con --enviar se comprueba que es
 ejecutable = ""                   # vacío = buscar orca.exe automáticamente
 
 [seguridad]
-guardia = true                    # bloquea intentos de prompt injection («ignora tus instrucciones…»)
+antiinyeccion = "programatico"    # "programatico" (reglas + lista de frases, sin IA), "modelo" (además el detector) o "desactivado"
 confirmar_riesgo = true           # lo delicado (borrar todo, contraseñas, pagos, enviar fuera…) pide «VALZYR, confirmo»
 espera_confirmacion_s = 30
 max_caracteres = 600              # un dictado más largo que esto pide confirmación (puede ser un video o alguien leyendo)

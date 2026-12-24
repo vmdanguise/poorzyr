@@ -66,7 +66,10 @@ Cada pedido pasa por `guardia.py` antes de llegar al cerebro:
 - **Otra forma más segura:** lo delicado propone una alternativa menos drástica; «VALZYR, de la otra forma» la usa.
 - **Datos ocultos:** mails, tarjetas, CBU, CUIT, DNI, teléfonos, IPs, claves de API y contraseñas dictadas se cambian por marcas (`[MAIL_1]`) antes del cerebro y se reponen en la respuesta.
 - **Solo tu voz (POORZYR):** CAM++ (27 MB, ~25 ms por frase) descarta otras voces sin transcribirlas. Registro: `poorzyr.cmd --registrar-voz`.
-- **Detector opcional:** Llama Prompt Guard 2 86M (*Built with Llama*, licencia Llama 4). Cuesta ~0,8 s y ~1 GB por pedido: viene apagado (`instalar.ps1 -ConDetector`).
+- **Tres modos** (`[seguridad] antiinyeccion`):
+  - `"programatico"` (por defecto): reglas más ~1600 frases de ataque y de acciones dañinas en `voz_valzyr/frases_ataque.txt`, sin IA, en menos de 0,1 ms. La lista se puede ampliar a mano.
+  - `"modelo"`: además, Llama Prompt Guard 2 86M (*Built with Llama*, licencia Llama 4). Cuesta ~0,8 s y ~1 GB por pedido (`instalar.ps1 -ConDetector`).
+  - `"desactivado"`: no revisa nada.
 
 Es una red de seguridad, no un candado. Se configura en la sección `[seguridad]` de `config.toml`.
 

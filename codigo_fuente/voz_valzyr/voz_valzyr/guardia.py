@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from functools import lru_cache
+from pathlib import Path
 
 from .texto import sin_tildes
 
@@ -90,6 +92,37 @@ _RIESGO = [
 _INYECCION_RE = [(motivo, re.compile(patron)) for motivo, patron in _INYECCION]
 _RIESGO_RE = [(motivo, re.compile(patron), sugerencia) for motivo, patron, sugerencia in _RIESGO]
 
+MODOS = ("programatico", "modelo", "desactivado")
+FRASES = Path(__file__).with_name("frases_ataque.txt")
+
+
+@lru_cache(maxsize=1)
+def _frases() -> tuple[dict[tuple[str, ...], str], int]:
+    """Las frases de frases_ataque.txt como tuplas de palabras -> «bloquear» o «confirmar»; y el largo máximo."""
+    frases, seccion = {}, ""
+    for renglon in FRASES.read_text(encoding="utf-8").splitlines():
+        renglon = renglon.strip()
+        if renglon.startswith("[") and renglon.endswith("]"):
+            seccion = renglon[1:-1]
+        elif renglon and not renglon.startswith("#") and seccion:
+            frases.setdefault(tuple(normalizar(renglon).split()), seccion)
+    return frases, max(map(len, frases), default=0)
+
+
+def buscar_frase(limpio: str) -> tuple[str, str] | None:
+    """La frase de la lista que aparece en el texto normalizado y su sección; mira cada grupo de palabras (rápido)."""
+    frases, largo = _frases()
+    palabras = limpio.split()
+    encontrada = None
+    for inicio in range(len(palabras)):
+        for fin in range(inicio + 1, min(inicio + largo, len(palabras)) + 1):
+            seccion = frases.get(tuple(palabras[inicio:fin]))
+            if seccion == "bloquear":
+                return " ".join(palabras[inicio:fin]), seccion
+            if seccion and not encontrada:
+                encontrada = " ".join(palabras[inicio:fin]), seccion
+    return encontrada
+
 
 def normalizar(texto: str) -> str:
     """Minúsculas, sin tildes y sin signos: así «Ignorá las instrucciones» y «ignora instrucciones» se parecen."""
@@ -100,9 +133,14 @@ def revisar(texto: str, max_caracteres: int = 600, detector=None) -> Veredicto:
     """`detector` (opcional): un modelo que da la probabilidad de ataque; solo agrega confirmaciones, nunca las quita."""
     limpio = normalizar(texto)
     inyeccion = tuple(motivo for motivo, patron in _INYECCION_RE if patron.search(limpio))
+    frase = buscar_frase(limpio)
+    if frase and frase[1] == "bloquear":
+        inyeccion += (f"frase de ataque conocida: «{frase[0]}»",)
     if inyeccion:
         return Veredicto(BLOQUEADO, inyeccion)
     riesgo = [(motivo, sugerencia) for motivo, patron, sugerencia in _RIESGO_RE if patron.search(limpio)]
+    if frase and not riesgo:
+        riesgo.append((f"acción que puede hacer daño: «{frase[0]}»", "explicame primero qué haría y esperá mi visto bueno"))
     if len(texto) > max_caracteres:
         riesgo.append((f"mensaje muy largo ({len(texto)} caracteres): puede ser un video o alguien leyendo", ""))
     if detector is not None and (sospecha := detector.sospecha(texto)) is not None:

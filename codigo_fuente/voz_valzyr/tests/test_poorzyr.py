@@ -126,7 +126,8 @@ def test_plantilla_poorzyr_es_valida(tmp_path):
                          "{{ALIAS}}": '"Vital Use", "Bitelchus"',
                          "{{CEREBRO}}": "ollama", "{{MODELO_LLM}}": "qwen3:4b", "{{SESION_ORCA}}": "",
                          "{{VOZ}}": "windows", "{{INTERFAZ}}": "consola",
-                         "{{DETECTOR}}": "", "{{HUELLA_VOZ}}": "", "{{HUELLA_MODELO}}": ""}.items():
+                         "{{DETECTOR}}": "", "{{HUELLA_VOZ}}": "", "{{HUELLA_MODELO}}": "",
+                         "{{ANTIINYECCION}}": "programatico"}.items():
         texto = texto.replace(clave, valor)
     ruta = tmp_path / "config.toml"
     ruta.write_text(texto, encoding="utf-8")
@@ -134,7 +135,33 @@ def test_plantilla_poorzyr_es_valida(tmp_path):
     assert (config.dispositivo_voz, config.cerebro, config.ollama_modelo) == ("cpu", "ollama", "qwen3:4b")
     assert (config.voz, config.interfaz, config.ollama_gpu) == ("windows", "consola", False)
     assert (config.nombre, config.titulo, config.alias) == ("", "Beetlejuice", ("Vital Use", "Bitelchus"))
+    assert (config.antiinyeccion, config.guardia, config.detector) == ("programatico", True, None)
     assert "{{" not in texto
+
+
+@pytest.mark.parametrize("seguridad, esperado", [
+    ('antiinyeccion = "programatico"\ndetector = "pg"', ("programatico", True, False)),
+    ('antiinyeccion = "modelo"\ndetector = "pg"', ("modelo", True, True)),
+    ('antiinyeccion = "desactivado"\ndetector = "pg"', ("desactivado", False, False)),
+    ('guardia = true\ndetector = "pg"', ("modelo", True, True)),  # configs de antes
+    ("guardia = false", ("desactivado", False, False)),
+    ("", ("programatico", True, False)),
+])
+def test_modos_antiinyeccion(tmp_path, seguridad, esperado):
+    ruta = tmp_path / "config.toml"
+    texto = (RAIZ / "config.toml").read_text(encoding="utf-8").split("[seguridad]")
+    resto = texto[1].split("\n[", 1)[1]
+    ruta.write_text(f"{texto[0]}[seguridad]\n{seguridad}\n\n[{resto}", encoding="utf-8")
+    config = cargar(ruta)
+    assert (config.antiinyeccion, config.guardia, config.detector is not None) == esperado
+
+
+def test_modo_modelo_sin_detector_da_error_claro(tmp_path):
+    ruta = tmp_path / "config.toml"
+    texto = (RAIZ / "config.toml").read_text(encoding="utf-8")
+    ruta.write_text(texto.replace('antiinyeccion = "programatico"', 'antiinyeccion = "modelo"'), encoding="utf-8")
+    with pytest.raises(ValueError, match="detector"):
+        cargar(ruta)
 
 
 # --- Enlazado a un bot de Orca: se llama como él ---

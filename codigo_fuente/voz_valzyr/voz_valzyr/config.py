@@ -52,7 +52,9 @@ class Config:
     ollama_turnos: int = 6
     ollama_contexto: int = 2048
     alma: Path | None = None
-    # Seguridad ante prompt injection.
+    # Seguridad ante prompt injection: «programatico» (reglas y lista de frases), «modelo» (además el detector)
+    # o «desactivado». guardia = False equivale a «desactivado».
+    antiinyeccion: str = "programatico"
     guardia: bool = True
     confirmar_riesgo: bool = True
     espera_confirmacion_s: float = 30.0
@@ -103,6 +105,7 @@ def cargar(ruta: Path = RAIZ / "config.toml") -> Config:
     if cabeza not in NOMBRES:
         raise ValueError(f"config.toml: cabeza debe ser {' o '.join(NOMBRES)}, no «{cabeza}»")
     alma = cerebro.get("alma", "")
+    antiinyeccion = _antiinyeccion(seguridad)
     return Config(
         dispositivo=microfono["dispositivo"],
         atajo_silencio=microfono["atajo_silencio"],
@@ -135,12 +138,13 @@ def cargar(ruta: Path = RAIZ / "config.toml") -> Config:
         ollama_turnos=int(cerebro.get("turnos_memoria", 6)),
         ollama_contexto=int(cerebro.get("contexto_tokens", 2048)),
         alma=_ruta(alma) if alma else None,
-        guardia=bool(seguridad.get("guardia", True)),
+        antiinyeccion=antiinyeccion,
+        guardia=antiinyeccion != "desactivado",
         confirmar_riesgo=bool(seguridad.get("confirmar_riesgo", True)),
         espera_confirmacion_s=float(seguridad.get("espera_confirmacion_s", 30)),
         max_caracteres=int(seguridad.get("max_caracteres", 600)),
         ofuscar=bool(seguridad.get("ocultar_datos", True)),
-        detector=_ruta(seguridad["detector"]) if seguridad.get("detector") else None,
+        detector=_ruta(seguridad["detector"]) if antiinyeccion == "modelo" else None,
         detector_umbral=float(seguridad.get("detector_umbral", 0.5)),
         huella=_ruta(seguridad["huella_voz"]) if seguridad.get("huella_voz") else None,
         huella_modelo=_ruta(seguridad["huella_modelo"]) if seguridad.get("huella_modelo") else None,
@@ -157,6 +161,17 @@ def cargar(ruta: Path = RAIZ / "config.toml") -> Config:
         robot=bool(ventana.get("robot", False)),
         programas={k: v for k, v in datos.get("rapidas", {}).items() if isinstance(v, str)} or None,
     )
+
+
+def _antiinyeccion(seguridad: dict) -> str:
+    """Sin la clave (configs viejas): desactivado si guardia = false, modelo si hay detector, si no programático."""
+    if not seguridad.get("guardia", True):
+        return "desactivado"
+    modo = seguridad.get("antiinyeccion") or ("modelo" if seguridad.get("detector") else "programatico")
+    modo = _una_de(modo, ("programatico", "modelo", "desactivado"), "[seguridad] antiinyeccion")
+    if modo == "modelo" and not seguridad.get("detector"):
+        raise ValueError("config.toml: antiinyeccion = \"modelo\" necesita [seguridad] detector (instalar.ps1 -ConDetector)")
+    return modo
 
 
 def _niveles(modelos: dict) -> dict | None:
