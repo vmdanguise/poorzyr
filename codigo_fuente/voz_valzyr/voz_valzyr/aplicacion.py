@@ -7,6 +7,7 @@ Dos modos de escucha (con `exigir_nombre = true`):
 
 from __future__ import annotations
 
+import inspect
 import json
 import queue
 import threading
@@ -18,20 +19,18 @@ from pathlib import Path
 
 import numpy as np
 
-from . import guardia, modelos
+from . import guardia, modelos, rapidas
 from .config import RAIZ, Config
 from .entrega import ErrorEntrega
 from .segmentador import MUESTRAS_CUADRO, DetectorVoz, FinFrase, Segmentador, Trozo
 from .ofuscador import Ofuscador
-from .respuesta import separar
+from .respuesta import TEXTO_EMPEZADO, Respuesta, separar
 from .texto import corregir, desde_nombre, es_invento, unir_trozos
 
 REGISTRO = RAIZ / "registros" / "transcripciones.jsonl"
 TROZO_FALLIDO = "[trozo no transcrito]"
 OTRA_VOZ = "[otra voz]"
-AVISO_MARCAS = ("(Nota de privacidad: las marcas entre corchetes, como [MAIL_1], reemplazan datos reales que no puedes ver. "
-                "No pidas el dato: escribe la marca tal cual donde iría, y el programa la cambia por el dato real "
-                "antes de que el usuario lo lea o lo oiga.)")
+AVISO_MARCAS = "(Las marcas como [MAIL_1] son datos reales ocultos: no los pidas; escribe la marca tal cual y se repone sola.)"
 
 
 @dataclass(frozen=True)
@@ -83,6 +82,8 @@ class Aplicacion:
         self._cerrando = threading.Event()
         self._pendiente: _Pendiente | None = None
         self._pregunta_modelo: _PreguntaModelo | None = None
+        # Orca puede avisar mientras el bot escribe: así la síntesis se dice antes de que termine el detalle.
+        self._habla_antes = entrega is not None and "al_avanzar" in inspect.signature(entrega.entregar).parameters
         # Estado que muestra la interfaz.
         self.segundos_silencio_fin = config.silencio_fin_s
         self.ocupado = False
@@ -210,7 +211,19 @@ class Aplicacion:
             if veredicto.nivel == guardia.CONFIRMAR and self._config.confirmar_riesgo:
                 self._pedir_confirmacion(texto, veredicto)
                 return
+        if self._config.rapidas and self._responder_al_instante(texto):
+            return
         self._con_modelo(texto)
+
+    def _responder_al_instante(self, texto: str) -> bool:
+        """Hora, fecha o abrir un programa conocido: 0 s y sin gastar el modelo."""
+        dicho = rapidas.responder(texto, self._config.nombre, self._config.programas)
+        if dicho is None:
+            return False
+        self._anunciar(Resultado("respondido", texto, dicho))
+        self._registrar(texto, "respondido al instante", dicho)
+        self._decir(dicho)
+        return True
 
     def _con_modelo(self, texto: str, confirmado: bool = False) -> None:
         """Si el pedido pide pensar más (o un modelo concreto), pregunta antes de usar otro modelo."""
@@ -267,12 +280,18 @@ class Aplicacion:
                         enviado += f" {AVISO_MARCAS}"
                 if eleccion and eleccion.modelo:
                     enviado += f" {modelos.instruccion(eleccion)}"
-                respuesta = self._entrega.entregar(enviado)
+                dicho: list[str] = []
+                if self._habla_antes:
+                    respuesta = self._entrega.entregar(enviado, al_avanzar=lambda p: self._decir_sintesis(p, dicho))
+                else:
+                    respuesta = self._entrega.entregar(enviado)
                 if self._ofuscador is not None:
                     respuesta = self._ofuscador.reponer(respuesta)
                 if respuesta:
                     partes = separar(respuesta)
-                    tipo, resultado = "respondido", partes.voz
+                    if dicho and partes.voz == dicho[0]:
+                        partes = Respuesta("", partes.escrito, partes.voz)  # ya se dijo mientras el bot escribía
+                    tipo, resultado = "respondido", partes.mostrar
                 else:
                     tipo, resultado = "entregado", f"entregado a {self._config.nombre}{marca}"
             except ErrorEntrega as error:
@@ -282,10 +301,21 @@ class Aplicacion:
         escrito = partes.escrito if respuesta else ""
         self._anunciar(Resultado(tipo, texto, resultado, escrito=escrito))
         self._registrar(texto, resultado if tipo != "respondido" else f"respondido{marca}", respuesta)
-        if respuesta:
+        if respuesta and partes.voz:
             self._decir(partes.voz)
         elif tipo == "error":
             self._decir("No pude entregar el pedido.")
+
+    def _decir_sintesis(self, parcial: str, dicho: list[str]) -> None:
+        """Mientras el bot escribe: apenas termina la parte «VOZ:» (empieza «TEXTO:»), se dice sin esperar el detalle."""
+        if dicho or not TEXTO_EMPEZADO.search(parcial):
+            return
+        if self._ofuscador is not None:
+            parcial = self._ofuscador.reponer(parcial)
+        voz = separar(parcial).voz
+        dicho.append(voz)
+        self.ultimo = Resultado("respondido", "", voz)
+        self._decir(voz)
 
     def _ignorar(self, texto: str) -> None:
         """Modo pasivo: no iba para el bot. Se ve en pantalla, pero no se envía, no se guarda ni se responde."""

@@ -92,5 +92,4 @@ def cambiar_eleccion(texto: str, nombre_bot: str, actual: Eleccion) -> Eleccion 
 
 def instruccion(eleccion: Eleccion) -> str:
     """Lo que se agrega al pedido para que el bot delegue en un subagente con ese modelo."""
-    return (f"(Para este pedido usa el modelo {eleccion.modelo}: delega la tarea en un subagente con ese modelo "
-            "y responde con su resultado, siguiendo el formato pedido.)")
+    return f"(Delega esto en un subagente con el modelo {eleccion.modelo} y responde con su resultado.)"

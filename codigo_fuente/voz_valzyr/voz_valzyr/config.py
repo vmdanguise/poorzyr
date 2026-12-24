@@ -75,6 +75,10 @@ class Config:
     elegir_modelo: bool = True
     preguntar_modelo: bool = True
     niveles_modelo: dict | None = None
+    # Respuestas al instante sin modelo (rapidas.py): hora, fecha, abrir programas. [rapidas] nombre = "ruta".
+    rapidas: bool = True
+    robot: bool = False  # interfaz simple: robot animado en vez del círculo
+    programas: dict | None = None
 
 
 def _ruta(texto: str) -> Path:
@@ -149,6 +153,9 @@ def cargar(ruta: Path = RAIZ / "config.toml") -> Config:
         elegir_modelo=bool(datos.get("modelos", {}).get("elegir", True)),
         preguntar_modelo=bool(datos.get("modelos", {}).get("preguntar", True)),
         niveles_modelo=_niveles(datos.get("modelos", {})),
+        rapidas=bool(datos.get("rapidas", {}).get("activar", True)),
+        robot=bool(ventana.get("robot", False)),
+        programas={k: v for k, v in datos.get("rapidas", {}).items() if isinstance(v, str)} or None,
     )
 
 

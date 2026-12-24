@@ -164,7 +164,7 @@ def _interfaz(config: Config, app, microfono):
     if config.interfaz == "simple":
         from .simple import VentanaSimple
 
-        return VentanaSimple(app, microfono, config.atajo_silencio)
+        return VentanaSimple(app, microfono, config.atajo_silencio, robot=config.robot)
     from .ventana import Ventana
 
     return Ventana(app, microfono, config.atajo_silencio, config.tamano_ventana, config.cabeza)

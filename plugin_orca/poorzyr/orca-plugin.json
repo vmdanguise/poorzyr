@@ -1,0 +1,29 @@
+{
+  "manifestVersion": 2,
+  "id": "poorzyr",
+  "name": "POORZYR",
+  "version": "0.1.0",
+  "description": "Háblale por voz a tu bot de Orca: abre POORZYR al abrir Orca y lo enciende o apaga desde un icono de la barra de estado.",
+  "license": "MIT",
+  "engines": {
+    "orca": ">=1.4.248"
+  },
+  "execution": "trusted-worker",
+  "pluginApi": 1,
+  "main": "src/worker.ts",
+  "capabilities": [
+    { "kind": "settings:own" }
+  ],
+  "contributes": {
+    "commands": [
+      { "id": "poorzyr.alternar", "title": "POORZYR: encender / apagar" }
+    ],
+    "statusBarItems": [
+      { "id": "poorzyr", "text": "POORZYR", "icon": "bot", "tooltip": "Voz para tu bot de Orca", "command": "poorzyr.alternar" }
+    ],
+    "settings": [
+      { "key": "carpeta", "title": "Carpeta de POORZYR", "description": "Donde lo dejó el instalador (tiene .venv y config.toml).", "type": "string", "default": "", "placeholder": "C:\\POORZYR" },
+      { "key": "abrirConOrca", "title": "Encender al abrir Orca", "type": "boolean", "default": true }
+    ]
+  }
+}

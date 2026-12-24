@@ -5,24 +5,26 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
-FORMATO = (
-    "(Formato de respuesta: corta, directa y con sentido, sin relleno ni cortesías. "
-    "Empieza con «VOZ:» y una síntesis de una o dos frases que se dirá en voz alta. "
-    "Solo si hace falta más detalle (pasos, código, listas, datos), agrega después «TEXTO:» con ese detalle, "
-    "también conciso; se muestra escrito, no se lee.)"
-)
+# Corto a propósito: va en cada pedido y cada palabra extra es tiempo del modelo.
+FORMATO = "(Responde «VOZ:» + 1–2 frases sin relleno. Si hace falta detalle, después «TEXTO:» + el detalle, conciso.)"
 
 MAXIMO_VOZ = 220  # caracteres: más que esto ya no es una síntesis
 # En mayúsculas a propósito: «texto:» dentro de una frase normal no debe partir la respuesta.
 _VOZ = re.compile(r"^[\s*_#>-]*VOZ\s*:[\s*_]*")
 _TEXTO = re.compile(r"[\s*_#>-]*\bTEXTO\s*:[\s*_]*")
 _FIN_FRASE = re.compile(r"(?<=[.!?…])\s+")
+TEXTO_EMPEZADO = re.compile(r"\bTEXTO\s*:")  # mientras el bot escribe: la parte VOZ ya está completa
 
 
 @dataclass(frozen=True)
 class Respuesta:
-    voz: str
+    voz: str  # lo que falta decir ("" si ya se dijo mientras el bot escribía)
     escrito: str = ""
+    dicha: str = ""
+
+    @property
+    def mostrar(self) -> str:
+        return self.voz or self.dicha
 
 
 def separar(texto: str) -> Respuesta:

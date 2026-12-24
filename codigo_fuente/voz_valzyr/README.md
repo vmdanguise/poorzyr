@@ -77,7 +77,10 @@ sistema. Es un filtro por patrones: frena lo evidente.
 
 Con Orca, cada pedido pide al bot el formato `VOZ:` (síntesis de 1–2 frases, se dice) y, solo si hace falta,
 `TEXTO:` (detalle: se muestra en pantalla, no se lee). Si el bot no respeta el formato, se dice la primera frase y el
-resto queda escrito (`respuesta.py`).
+resto queda escrito (`respuesta.py`). La síntesis se dice apenas el bot la termina de escribir, sin esperar el detalle.
+
+**Al instante, sin modelo (`rapidas.py`, `[rapidas]`):** «¿qué hora es?», «¿qué día es hoy?», «abrí la calculadora»
+(también bloc de notas, explorador, paint, terminal, configuración). Más programas: `blender = 'C:\...\blender.exe'`.
 
 ## Modelo según el énfasis (`[modelos]`, solo Orca)
 
@@ -101,7 +104,10 @@ conversación.
   `nombre` elige la voz, p. ej. `"Raul"` o `"Sabina"`),
   `"supertonic"` (la neuronal de VALZYR) o `"ninguna"`. Con Orca lo normal es `"ninguna"`: habla el propio bot.
 - `[ventana] interfaz`: `"holograma"` (3D, 30 fps), `"simple"` (barra con un círculo de color que se redibuja solo al
-  cambiar el estado; clic en el círculo = silenciar) o `"consola"` (sin ventana ni Qt).
+  cambiar el estado; clic en el círculo = silenciar) o `"consola"` (sin ventana ni Qt). Con `robot = true` la barra
+  simple muestra un robot Beetlejuice animado (respira, parpadea, habla, piensa; ~12 cuadros/s, sin imágenes).
+- **Plugin de Orca** (`plugin_orca\poorzyr`): abre POORZYR con Orca y pone el icono «POORZYR» en la barra de estado
+  (clic = encender/apagar).
 
 ## POORZYR (solo CPU)
 

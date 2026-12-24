@@ -150,7 +150,7 @@ Las cifras de "mínimo" y "recomendado" son **estimaciones** hechas a partir del
 
 ## 7. Ajustes finos (`config.toml`)
 
-- `silencio_fin_s`: segundos de silencio que cierran la frase (3 por defecto).
+- `silencio_fin_s`: segundos de silencio que cierran la frase (3 por defecto; 1,2 en POORZYR).
 - `trozo_s`: si se habla sin parar, transcribe cada ~30 s (máximo 30, límite de Whisper).
 - `exigir_nombre`: `true` solo envía lo que empieza con el nombre del bot.
 - `contexto`: frase con nombres propios que orienta a Whisper (programas, términos).
@@ -171,6 +171,41 @@ POORZYR es la versión solo CPU (oído Parakeet TDT v3 Q8, voz del sistema, cír
 | Respuesta | `respuesta.py` | ~0 ms | Pide `VOZ:` (1–2 frases, se dice) y `TEXTO:` (detalle, solo por escrito) |
 
 Las descargas se fijan a un commit y se verifica su SHA-256. Secciones nuevas de `config.toml`: `[seguridad]` (`ocultar_datos`, `detector`, `detector_umbral`, `huella_voz`, `huella_modelo`, `huella_umbral`) y `[modelos]` (`elegir`, `preguntar`, `medio`, `alto`, `gratis`).
+
+### 8.1 Velocidad, robot y plugin de Orca
+
+- **Respuestas al instante** (`rapidas.py`, reglas): hora, fecha y «abrí la calculadora / el bloc de notas / …» sin modelo (~3 s en total, contra ~14 s pasando por el bot). Más programas en `[rapidas]` (`blender = 'C:\...\blender.exe'`); `activar = false` lo apaga.
+- **Habla antes:** `entrega.py` lee el chat mientras el bot escribe (`agent read`, pausa de 0,3 a 1 s) y dice la parte `VOZ:` apenas está completa; el `TEXTO:` llega después, solo por escrito.
+- **Fin de frase:** `silencio_fin_s = 1.2` en POORZYR.
+- **Robot** (`robot.py`, `[ventana] robot = true`): Beetlejuice robot dibujado con QPainter (traje a rayas, pelo verde de cables, ojeras, rejilla de dientes, antena). Respira, parpadea, mira a los lados, mueve la boca al hablar, la antena late al pensar y se inclina al escuchar. ~12 cuadros/s, sin imágenes.
+- **Plugin de Orca** (`plugin_orca\poorzyr`): enciende POORZYR al abrir Orca (con `pythonw`, sin consola), lo apaga al cerrarla y pone el icono «POORZYR» en la barra de estado (clic: encender/apagar). Ajustes: carpeta y «Encender al abrir Orca». Se instala con `orca plugin install <carpeta> --approve <huella>`; Orca pide aprobarlo porque ejecuta código.
+
+### 8.2 Las 20 mejoras de velocidad y recursos
+
+De mayor a menor impacto. ✅ hecha · 🟡 en parte · ⬜ pendiente.
+
+| # | Mejora | Estado |
+|---|---|---|
+| 1 | Haiku como modelo base del chat | 🟡 configurado en `[modelos]`; falta crear de nuevo el chat de Beetlejuice con Haiku 4.5 |
+| 2 | Opus solo cuando se pide | ✅ |
+| 3 | Detector apagado por defecto (~0,8 s y ~1 GB por pedido) | ✅ |
+| 4 | `silencio_fin_s` de 2,0 a 1,2 s (~0,8 s por frase) | ✅ |
+| 5 | Cortar antes si la frase ya terminó («?», verbo de orden) | ⬜ |
+| 6 | Transcribir mientras se habla, por partes | ⬜ |
+| 7 | Hablar apenas llega `VOZ:` | ✅ |
+| 8 | Esperar a Orca de forma más ágil (consultas más seguidas al principio) | 🟡 la lectura en curso ya va de 0,3 a 1 s; falta escuchar eventos |
+| 9 | Acortar las instrucciones agregadas a cada pedido | ✅ |
+| 10 | `SOUL.md` más corto para Beetlejuice | ⬜ |
+| 11 | Respuestas sin IA: hora, fecha, abrir programas | 🟡 falta el volumen |
+| 12 | Caché de respuestas repetidas (~10 min) | ⬜ |
+| 13 | Dejar abierto el motor de voz de Windows | ⬜ |
+| 14 | Cargar el oído al arrancar con una transcripción de prueba | ⬜ |
+| 15 | `hilos` según la CPU (6 en un Ryzen 7 7730U) | ⬜ |
+| 16 | Whisper tiny o Parakeet más chico en PCs débiles, según la RAM | ⬜ |
+| 17 | Huella de voz solo al inicio de la conversación (~25 ms por frase) | ⬜ |
+| 18 | Interfaz `consola` en PCs justas (~100 MB menos) | ⬜ ya existe; falta elegirla sola |
+| 19 | Reiniciar el chat cuando el historial crece mucho | ⬜ |
+| 20 | Medir cada etapa y mostrarla con `--tiempos` | ⬜ |
 
 ## 9. Advertencias
 

@@ -74,6 +74,12 @@ Es una red de seguridad, no un candado. Se configura en la sección `[seguridad]
 
 - El bot dice en voz una síntesis de 1–2 frases (`VOZ:`). El detalle, si hace falta, se muestra por escrito y no se lee (`TEXTO:`).
 - El chat del bot usa un modelo base barato y rápido (Haiku). «Pensalo bien» → Sonnet 5.6; «pensá mucho / a fondo» → Opus 5.5; «con Kimi / Opus / Haiku…» → ese; «con un modelo gratis» → DeepSeek gratis, **nunca** si el tema es delicado (seguridad, claves, dinero, clientes). Antes de cambiar pregunta «¿Te parece bien?». Se ajusta en `[modelos]`.
+- La síntesis se dice apenas el bot la escribe. Hora, fecha y abrir programas conocidos responden al instante, sin modelo (`[rapidas]`).
+
+## Robot y plugin de Orca (POORZYR)
+
+- `[ventana] robot = true`: la barra muestra un robot inspirado en Beetlejuice que respira, parpadea, mueve la boca al hablar y reacciona al estado.
+- `plugin_orca/poorzyr`: plugin que abre POORZYR al abrir Orca y pone un icono «POORZYR» en la barra de estado (clic: encender/apagar). Instalar: `orca plugin install plugin_orca\poorzyr` y aprobarlo.
 
 ## Estructura
 
@@ -92,6 +98,7 @@ codigo_fuente/
     README.md                   Manual de uso detallado
   tts_natural/
     hablar.py                   Texto a voz con Supertonic
+plugin_orca/poorzyr/            Plugin de Orca: icono y arranque con Orca
 INFORME_TECNICO_VALZYR.md       Informe completo: modelos, requisitos, hardware
 instalar.ps1                    Instalador con menú (VALZYR o POORZYR)
 instalar.sh                     Instalador de POORZYR para macOS y Linux

@@ -11,6 +11,7 @@ import json
 import os
 import shutil
 import subprocess
+import threading
 from pathlib import Path
 
 from .respuesta import FORMATO
@@ -97,30 +98,58 @@ class EntregaOrca:
             )
         return f"chat «{self.titulo}» ({self.sesion})"
 
-    def entregar(self, texto: str) -> str | None:
-        peticion = None
+    def entregar(self, texto: str, al_avanzar=None) -> str | None:
+        """`al_avanzar(parcial)`: se llama mientras el bot escribe, para decir la síntesis sin esperar el detalle."""
+        peticion = parte = None
         if self._espera > 0:  # la respuesta se dirá en voz alta: se pide síntesis hablada + detalle escrito
             texto = f"{texto}\n\n{FORMATO}"
         for parte in partir(texto, MAXIMO_CARACTERES):
             peticion = self._enviar(parte)
         if self._espera <= 0 or not peticion:
             return None
-        return self._esperar_respuesta(peticion)
+        self._peticion = peticion
+        return self._esperar_respuesta(parte, al_avanzar)
 
-    def _esperar_respuesta(self, peticion: str) -> str | None:
-        """Espera el turno del bot y devuelve su última respuesta. Si tarda o falla, el mensaje ya llegó: no es error."""
+    def _esperar_respuesta(self, enviado: str, al_avanzar=None) -> str | None:
+        """Espera el turno del bot y devuelve su respuesta. Si tarda o falla, el mensaje ya llegó: no es error.
+
+        Con `al_avanzar`, mientras el turno sigue abierto lee el chat (~0,15 s por lectura) y le pasa lo escrito.
+        """
         segundos = int(min(600, self._espera))
+        fin: dict = {}
+        espera = threading.Thread(target=self._esperar_turno, args=(enviado, segundos, fin), daemon=True)
+        espera.start()
+        pausa, visto = 0.3, ""
+        while al_avanzar and espera.is_alive():
+            espera.join(pausa)
+            pausa = min(1.0, pausa * 1.2)  # rápido al principio; las respuestas largas se leen menos seguido
+            if not espera.is_alive():
+                break
+            try:
+                datos = self._llamar("agent", "read", self.sesion, "--limit", "6")
+            except ErrorEntrega:
+                continue
+            resultado = datos.get("result", {}) if datos.get("ok") else {}
+            if resultado.get("state") != "working":
+                continue  # todavía se ve el turno anterior: su texto no es la respuesta
+            texto = _respuesta_a(resultado.get("entries", []), enviado)
+            if texto and texto != visto:
+                visto = texto
+                al_avanzar(texto)
+        espera.join()
+        return fin.get("texto")
+
+    def _esperar_turno(self, enviado: str, segundos: int, fin: dict) -> None:
         try:
-            datos = self._llamar("agent", "wait", peticion, "--timeout", str(segundos), espera=segundos + 30)
+            datos = self._llamar("agent", "wait", self._peticion, "--timeout", str(segundos), espera=segundos + 30)
+            if not datos.get("ok") or datos["result"].get("status", "done") != "done":
+                return
+            datos = self._llamar("agent", "read", self.sesion, "--limit", "6")
         except ErrorEntrega:
-            return None
-        if not datos.get("ok") or datos["result"].get("status", "done") != "done":
-            return None
-        datos = self._llamar("agent", "read", self.sesion, "--limit", "3")
+            return
         entradas = datos.get("result", {}).get("entries", []) if datos.get("ok") else []
-        if entradas and entradas[-1].get("role") == "assistant":
-            return entradas[-1].get("text") or None
-        return None
+        fin["texto"] = _respuesta_a(entradas, enviado) or (
+            entradas[-1].get("text") if entradas and entradas[-1].get("role") == "assistant" else None)
 
     def _enviar(self, texto: str) -> str | None:
         """Devuelve el ID de la petición, para poder esperar la respuesta."""
@@ -158,6 +187,16 @@ class EntregaOrca:
         except json.JSONDecodeError as error:
             detalle = (proceso.stderr or proceso.stdout).strip()[:300]
             raise ErrorEntrega(f"Respuesta inesperada de Orca: {detalle or 'vacía'}") from error
+
+
+def _respuesta_a(entradas: list, enviado: str) -> str | None:
+    """Lo último que escribió el bot después de nuestro mensaje (None si no se ve el mensaje o aún no escribió)."""
+    inicio = enviado.strip()[:60]
+    for i in range(len(entradas) - 1, -1, -1):
+        if entradas[i].get("role") == "user" and (entradas[i].get("text") or "").strip()[:60] == inicio:
+            textos = [e.get("text") for e in entradas[i + 1:] if e.get("role") == "assistant" and e.get("text")]
+            return textos[-1] if textos else None
+    return None
 
 
 def _mensaje(datos: dict) -> str:

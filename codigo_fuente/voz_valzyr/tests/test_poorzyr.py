@@ -16,7 +16,7 @@ from voz_valzyr.entrega import ErrorEntrega
 from voz_valzyr.estados import vista_actual
 from voz_valzyr.transcriptor import elegir_dispositivo
 
-CONFIG = replace(cargar(), exigir_nombre=True, nombre="VALZYR")
+CONFIG = replace(cargar(), exigir_nombre=True, nombre="VALZYR", rapidas=False)  # «¿qué hora es?» va al cerebro
 
 
 class SinOido:
