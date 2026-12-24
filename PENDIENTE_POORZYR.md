@@ -11,6 +11,7 @@ Hecho y subido: solo CPU (sin VALZYR/GPU/holograma/Supertonic), paquete `voz_poo
 - `texto.py`: `nombra()` (el nombre en cualquier parte, para interrumpir). `segmentador.py`: propiedad `frase`.
 
 ## Falta (en este orden)
+0. **Renombrar la carpeta** `D:\valzyr` → `D:\poorzyr` (con OpenCode y Orca cerrados: tienen la carpeta abierta). Después: en Orca, `orca repo add D:\poorzyr` y ocultar el viejo «valzyr» (`orca repo hide`); reinstalar el plugin desde `D:\poorzyr\plugin_orca\poorzyr`.
 1. **Interrumpir**: `VozWindows`/`VozComando` con `subprocess.Popen` y método `callar()`. Reemplazar `ConMicrofonoPausado` por una envoltura que con `interrumpir=true` NO pausa el micrófono, marca `app.hablando`, y si se oye «Rayita» o «para» corta la voz. En `aplicacion.py`: exponer `hablando`; al transcribir una frase mientras habla, si `nombra()` o es «para/basta/callate» → `voz.callar()`.
 2. **Primera frase**: en `_decir_sintesis` usar `frases_listas` y decir cada frase nueva apenas llega (la lista `dicho` guarda las ya dichas); al final decir solo lo que falte. Ajustar `test_rapido.py` (`test_dice_la_sintesis_apenas_llega_y_no_la_repite`).
 3. **Modo activo 20 s**: tras responder, `_activo_hasta = ahora + activo_s`; en `_terminar_frase` si está vigente no exigir el nombre; «adiós/chau/gracias eso es todo» → pasivo. Exponer `en_modo_activo`.
