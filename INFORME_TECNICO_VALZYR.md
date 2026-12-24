@@ -186,7 +186,7 @@ De mayor a menor impacto. ✅ hecha · 🟡 en parte · ⬜ pendiente.
 
 | # | Mejora | Estado |
 |---|---|---|
-| 1 | Haiku como modelo base del chat | 🟡 configurado en `[modelos]`; falta crear de nuevo el chat de Beetlejuice con Haiku 4.5 |
+| 1 | Haiku como modelo base del chat | ✅ (elegido a mano en el chat de Orca) |
 | 2 | Opus solo cuando se pide | ✅ |
 | 3 | Detector apagado por defecto (~0,8 s y ~1 GB por pedido) | ✅ |
 | 4 | `silencio_fin_s` de 2,0 a 1,2 s (~0,8 s por frase) | ✅ |
