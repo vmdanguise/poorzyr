@@ -72,7 +72,7 @@ Es una red de seguridad, no un candado. Se configura en la sección `[seguridad]
 
 ## Respuestas cortas y modelo según el énfasis (Orca)
 
-- El bot dice en voz una síntesis de 1–2 frases (`VOZ:`). El detalle, si hace falta, se muestra por escrito y no se lee (`TEXTO:`).
+- El bot dice en voz una síntesis de 4–5 renglones (`VOZ:`). El detalle, si hace falta, se muestra por escrito y no se lee (`TEXTO:`).
 - El chat del bot usa un modelo base barato y rápido (Haiku). «Pensalo bien» → Sonnet 5.6; «pensá mucho / a fondo» → Opus 5.5; «con Kimi / Opus / Haiku…» → ese; «con un modelo gratis» → DeepSeek gratis, **nunca** si el tema es delicado (seguridad, claves, dinero, clientes). Antes de cambiar pregunta «¿Te parece bien?». Se ajusta en `[modelos]`.
 - La síntesis se dice apenas el bot la escribe. Hora, fecha y abrir programas conocidos responden al instante, sin modelo (`[rapidas]`).
 

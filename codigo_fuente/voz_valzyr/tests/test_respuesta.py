@@ -21,11 +21,18 @@ def test_texto_en_minusculas_no_parte():
     assert separar("Copiá el texto: hola.").voz == "Copiá el texto: hola."
 
 
-def test_si_no_respeta_el_formato_dice_solo_la_primera_frase():
-    largo = "Esto es la síntesis. " + "Detalle innecesariamente largo. " * 20
+def test_dice_los_cinco_renglones_enteros():
+    renglones = [f"Este es el renglón número {n} de la síntesis hablada." for n in range(1, 6)]
+    r = separar("VOZ: " + "\n".join(renglones))
+    assert r.voz == " ".join(renglones) and r.escrito == ""
+
+
+def test_si_se_pasa_de_largo_dice_frases_enteras_y_deja_todo_escrito():
+    largo = "Esto es la síntesis. " + "Detalle innecesariamente largo. " * 30
     r = separar(largo)
-    assert r.voz == "Esto es la síntesis." and "Detalle" in r.escrito
-    assert len(separar("x" * 500).voz) <= MAXIMO_VOZ + 1
+    assert r.voz.startswith("Esto es la síntesis. Detalle") and r.voz.endswith("largo.")
+    assert len(r.voz) <= MAXIMO_VOZ and r.escrito == largo.strip()
+    assert len(separar("x" * 1000).voz) <= MAXIMO_VOZ + 1
 
 
 def test_dice_la_sintesis_y_muestra_el_detalle(tmp_path):

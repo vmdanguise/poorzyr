@@ -15,7 +15,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-MAXIMO_CARACTERES = 500
+MAXIMO_CARACTERES = 700
 _SIN_VENTANA = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
 # El texto entra por la entrada estándar, nunca dentro de la orden: así no puede inyectar código de PowerShell.

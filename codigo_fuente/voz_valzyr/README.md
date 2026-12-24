@@ -46,7 +46,7 @@ Sección `[cerebro]`, `tipo`:
 
 - **`orca`** (VALZYR): el texto va al chat del bot en Orca y el bot responde según su `SOUL.md`.
 - **`ollama`** (POORZYR): un modelo local en esta PC (`ollama_modelo`, p. ej. `"qwen3:4b"`, `"qwen3.5:9b"`,
-  `"deepseek-r1:8b"`). Responde en 1–3 frases y la respuesta se dice en voz alta. Solo conversa: no ejecuta acciones.
+  `"deepseek-r1:8b"`). Responde en 4–5 frases cortas y la respuesta se dice en voz alta. Solo conversa: no ejecuta acciones.
   Opciones: `usar_gpu` (false = todo en CPU), `pensar` (razonamiento largo, más lento), `turnos_memoria`,
   `contexto_tokens` (menos = menos RAM) y `alma` (ruta a un `SOUL.md` propio). Ollama libera la RAM a los 10 min sin uso.
 
@@ -75,9 +75,9 @@ sistema. Es un filtro por patrones: frena lo evidente.
 
 ## Respuestas cortas: voz y texto
 
-Con Orca, cada pedido pide al bot el formato `VOZ:` (síntesis de 1–2 frases, se dice) y, solo si hace falta,
-`TEXTO:` (detalle: se muestra en pantalla, no se lee). Si el bot no respeta el formato, se dice la primera frase y el
-resto queda escrito (`respuesta.py`). La síntesis se dice apenas el bot la termina de escribir, sin esperar el detalle.
+Con Orca, cada pedido pide al bot el formato `VOZ:` (síntesis de 4–5 renglones, se dice) y, solo si hace falta,
+`TEXTO:` (detalle: se muestra en pantalla, no se lee). Si la síntesis pasa de 600 caracteres, se dicen las frases enteras
+que entran y todo queda además escrito (`respuesta.py`). La síntesis se dice apenas el bot la termina de escribir, sin esperar el detalle.
 
 **Al instante, sin modelo (`rapidas.py`, `[rapidas]`):** «¿qué hora es?», «¿qué día es hoy?», «abrí la calculadora»
 (también bloc de notas, explorador, paint, terminal, configuración). Más programas: `blender = 'C:\...\blender.exe'`.

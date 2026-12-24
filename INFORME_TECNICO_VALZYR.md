@@ -168,7 +168,7 @@ POORZYR es la versión solo CPU (oído Parakeet TDT v3 Q8, voz del sistema, cír
 | Detector (opcional) | `detector.py` (Llama Prompt Guard 2 86M, ONNX) | ~0,8 s, ~1 GB | Solo agrega confirmaciones. Apagado por defecto (`-ConDetector`). Built with Llama, licencia Llama 4 |
 | Datos ocultos | `ofuscador.py` (reglas) | ~0 ms | Mail, tarjeta (Luhn), CBU, CUIT, DNI, teléfono, IP, claves, contraseñas y usuario de Windows -> `[MAIL_1]`…; se reponen en la respuesta. Probado con Beetlejuice |
 | Modelo | `modelos.py` (reglas) | ~0 ms | Base barato (Haiku); «pensalo bien» -> Sonnet 5.6; «pensá mucho / a fondo» -> Opus 5.5; nombrado -> ese; gratis nunca si el tema es delicado. Pregunta antes; el bot delega en un subagente |
-| Respuesta | `respuesta.py` | ~0 ms | Pide `VOZ:` (1–2 frases, se dice) y `TEXTO:` (detalle, solo por escrito) |
+| Respuesta | `respuesta.py` | ~0 ms | Pide `VOZ:` (4–5 renglones, se dice) y `TEXTO:` (detalle, solo por escrito) |
 
 Las descargas se fijan a un commit y se verifica su SHA-256. Secciones nuevas de `config.toml`: `[seguridad]` (`ocultar_datos`, `detector`, `detector_umbral`, `huella_voz`, `huella_modelo`, `huella_umbral`) y `[modelos]` (`elegir`, `preguntar`, `medio`, `alto`, `gratis`).
 

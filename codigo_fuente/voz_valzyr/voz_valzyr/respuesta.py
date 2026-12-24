@@ -6,9 +6,10 @@ import re
 from dataclasses import dataclass
 
 # Corto a propósito: va en cada pedido y cada palabra extra es tiempo del modelo.
-FORMATO = "(Responde «VOZ:» + 1–2 frases sin relleno. Si hace falta detalle, después «TEXTO:» + el detalle, conciso.)"
+FORMATO = ("(Responde «VOZ:» + 4–5 renglones de frases cortas, no uno solo, sin relleno. "
+           "Si hace falta detalle, después «TEXTO:» + el detalle, conciso.)")
 
-MAXIMO_VOZ = 220  # caracteres: más que esto ya no es una síntesis
+MAXIMO_VOZ = 600  # caracteres, unos 5 o 6 renglones: más que esto ya no es una síntesis
 # En mayúsculas a propósito: «texto:» dentro de una frase normal no debe partir la respuesta.
 _VOZ = re.compile(r"^[\s*_#>-]*VOZ\s*:[\s*_]*")
 _TEXTO = re.compile(r"[\s*_#>-]*\bTEXTO\s*:[\s*_]*")
@@ -30,12 +31,12 @@ class Respuesta:
 def separar(texto: str) -> Respuesta:
     texto = texto.strip()
     partes = _TEXTO.split(texto, maxsplit=1)
-    voz = " ".join(_VOZ.sub("", partes[0]).split())
+    cuerpo = _VOZ.sub("", partes[0]).strip()
+    voz = " ".join(cuerpo.split())
     escrito = partes[1].strip() if len(partes) > 1 else ""
-    if len(voz) > MAXIMO_VOZ or "\n" in _VOZ.sub("", partes[0]).strip():
-        # El bot no respetó el formato: se dice la primera frase y el resto queda escrito.
-        cuerpo = _VOZ.sub("", partes[0]).strip()
-        frases = _FIN_FRASE.split(" ".join(cuerpo.split()), maxsplit=1)
-        voz = frases[0] if len(frases[0]) <= MAXIMO_VOZ else frases[0][:MAXIMO_VOZ].rsplit(" ", 1)[0] + "…"
+    if len(voz) > MAXIMO_VOZ:
+        # Se pasó de largo: se dicen las frases enteras que entran y todo queda además escrito.
+        corte = max((m.start() for m in _FIN_FRASE.finditer(voz) if m.start() <= MAXIMO_VOZ), default=0)
+        voz = voz[:corte] if corte else voz[:MAXIMO_VOZ].rsplit(" ", 1)[0] + "…"
         escrito = "\n\n".join(p for p in (cuerpo, escrito) if p)
     return Respuesta(voz, escrito)
