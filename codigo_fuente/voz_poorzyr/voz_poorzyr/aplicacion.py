@@ -31,6 +31,7 @@ from .segmentador import MUESTRAS_CUADRO, DetectorVoz, FinFrase, Segmentador, Tr
 from .memoria import Acciones, Memoria, limpiar_pedido
 from .ofuscador import Ofuscador
 from .respuesta import frases, frases_listas, separar
+from .relleno import FRASES, TARDANDO, Relleno
 from .tiempos import Cronometro, Tiempos
 from .texto import corregir, desde_nombre, es_invento, nombra, pide_callar, sin_tildes, unir_trozos
 
@@ -106,6 +107,11 @@ class Aplicacion:
         # Orca puede avisar mientras el bot escribe: así la síntesis se dice antes de que termine el detalle.
         self._habla_antes = entrega is not None and "al_avanzar" in inspect.signature(entrega.entregar).parameters
         self._voz_avisa = voz is not None and "al_empezar" in inspect.signature(voz.decir).parameters
+        # Mejora 21: «a ver…», «dejame pensar» mientras el bot piensa. Solo con la voz en otro hilo (Interrumpible):
+        # con una voz que bloquea, el relleno demoraría la respuesta real.
+        self._relleno = Relleno(self._decir_relleno, config.relleno_s, config.relleno_tarde_s,
+                                config.relleno_frases or FRASES, config.relleno_tardando or TARDANDO) \
+            if config.relleno and self._voz_avisa and getattr(entrega, "responde", True) else None
         self._tipo: str | None = None  # el último Resultado del pedido en curso (para los tiempos)
         # Estado que muestra la interfaz.
         self.segundos_silencio_fin = config.silencio_fin_s
@@ -124,6 +130,8 @@ class Aplicacion:
             return
         if quienes and not self.llamada:
             _mostrar(f"[llamada] {quienes} usa el micrófono: no escucho ni hablo hasta que termine")
+            if self._relleno is not None:
+                self._relleno.parar()
             if hasattr(self._voz, "callar"):
                 self._voz.callar()
         elif not quienes:
@@ -321,6 +329,8 @@ class Aplicacion:
             _mostrar(f"[voz] mientras hablaba: «{texto}» (ignorado)")
             return False
         self._voz.callar()
+        if self._relleno is not None:
+            self._relleno.parar()
         if callar:
             self._anunciar(Resultado("callado", texto, "me callé"))
             return False
@@ -450,6 +460,8 @@ class Aplicacion:
                     if self._memoria is not None and (recuerdos := self._memoria.contexto()):
                         enviado += f" {self._ofuscador.ocultar(recuerdos)[0] if self._ofuscador else recuerdos}"
                 dicho: list[str] = []
+                if self._relleno is not None:
+                    self._relleno.empezar()
                 with self._crono.etapa("cerebro"):
                     if self._habla_antes:
                         respuesta = self._entrega.entregar(enviado, al_avanzar=lambda p: self._decir_sintesis(p, dicho))
@@ -472,6 +484,8 @@ class Aplicacion:
                 tipo, resultado, respuesta = "error", f"NO ENTREGADO: {error}", None
             finally:
                 self.respondiendo = False
+                if self._relleno is not None:
+                    self._relleno.parar()
         escrito = partes.escrito if respuesta else ""
         self._anunciar(Resultado(tipo, texto, resultado, escrito=escrito))
         self._registrar(texto, resultado if tipo != "respondido" else f"respondido{marca}", respuesta)
@@ -491,6 +505,8 @@ class Aplicacion:
         nuevas = frases_listas(parcial)[len(dicho):]
         if not nuevas:
             return
+        if self._relleno is not None:
+            self._relleno.parar()  # ya hay respuesta de verdad: nada de «a ver…» encima
         dicho.extend(nuevas)
         self.ultimo = Resultado("respondido", "", " ".join(dicho))
         self._decir(" ".join(nuevas))
@@ -516,6 +532,17 @@ class Aplicacion:
                 crono.hito("primera_voz")
                 self._voz.decir(texto)
         except Exception as error:  # sin voz se sigue escuchando
+            _mostrar(f"[voz] no pude hablar: {error}")
+
+    def _decir_relleno(self, frase: str) -> None:
+        """No cuenta como «primera frase dicha»: los tiempos miden aparte cuándo sonó el relleno."""
+        if self._cerrando.is_set() or self.en_llamada:
+            return
+        crono = self._crono
+        _mostrar(f"[pensando] {frase}")
+        try:
+            self._voz.decir(frase, al_empezar=lambda sono=True: sono and crono.hito("relleno"))
+        except Exception as error:
             _mostrar(f"[voz] no pude hablar: {error}")
 
     def _anunciar(self, resultado: Resultado) -> None:

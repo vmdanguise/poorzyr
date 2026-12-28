@@ -29,6 +29,7 @@ ETAPAS = {
     "cerebro": "cerebro (envío + espera)",
 }
 HITOS = {
+    "relleno": "relleno («a ver…»)",
     "primer_texto": "primer texto del bot",
     "primera_voz": "primera frase dicha",
     "fin": "pedido resuelto",

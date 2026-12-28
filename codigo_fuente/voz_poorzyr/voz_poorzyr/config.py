@@ -88,6 +88,13 @@ class Config:
     # o tras estos minutos sin pedidos (0 = solo al bloquear la pantalla).
     clave_archivo: Path = RAIZ / "registros" / "clave.json"
     clave_caduca_min: float = 10.0
+    # Relleno mientras el bot piensa («a ver…», «dejame pensar»): a los `relleno_s` sin respuesta, y otra
+    # («ya casi…») a los `relleno_tarde_s`. Listas vacías = las de relleno.py.
+    relleno: bool = True
+    relleno_s: float = 1.0
+    relleno_tarde_s: float = 8.0
+    relleno_frases: tuple[str, ...] = ()
+    relleno_tardando: tuple[str, ...] = ()
 
 
 def _ruta(texto: str) -> Path:
@@ -169,6 +176,11 @@ def cargar(ruta: Path = RAIZ / "config.toml") -> Config:
         memoria=bool(datos.get("memoria", {}).get("activar", True)),
         clave_archivo=_ruta(seguridad["clave"]) if seguridad.get("clave") else RAIZ / "registros" / "clave.json",
         clave_caduca_min=float(seguridad.get("clave_caduca_min", 10)),
+        relleno=bool(voz.get("relleno", True)),
+        relleno_s=float(voz.get("relleno_s", 1.0)),
+        relleno_tarde_s=float(voz.get("relleno_tarde_s", 8.0)),
+        relleno_frases=tuple(str(f) for f in voz.get("relleno_frases", ()) if str(f).strip()),
+        relleno_tardando=tuple(str(f) for f in voz.get("relleno_tardando", ()) if str(f).strip()),
     )
 
 
