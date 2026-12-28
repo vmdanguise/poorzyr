@@ -233,7 +233,7 @@ De mayor a menor impacto. ✅ hecha · 🟡 en parte · ⬜ pendiente.
 | 5 | Cortar antes si la frase ya terminó («?», verbo de orden) | ⬜ |
 | 6 | Transcribir mientras se habla, por partes | ⬜ |
 | 7 | Hablar apenas llega `VOZ:` | ✅ frase por frase |
-| 8 | Esperar a Orca de forma más ágil | 🟡 la lectura va de 0,3 a 1 s; falta escuchar eventos |
+| 8 | Esperar a Orca de forma más ágil | ✅ lee el chat cada 0,15 s (`[orca] lectura_s`) y deja de leer cuando la parte VOZ está completa; la CLI de Orca no ofrece eventos del chat. Hasta oírla: 7,1 → ~5 s |
 | 9 | Acortar las instrucciones agregadas a cada pedido | ✅ |
 | 10 | `SOUL.md` más corto | ⬜ |
 | 11 | Respuestas sin IA: hora, fecha, volumen, abrir programas | ✅ (`volumen.py`) |

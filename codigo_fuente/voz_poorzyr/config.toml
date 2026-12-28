@@ -45,6 +45,7 @@ sesion = "{{SESION_ORCA}}"        # vacío (recomendado) = el chat Home del bot 
 titulo = "{{TITULO_ORCA}}"        # nombre del chat del bot en Orca; vacío = el del chat de sesion
 ejecutable = ""
 esperar_respuesta_s = 120         # máximo que espera la respuesta del bot; si contesta antes, la dice apenas llega (0 = no esperar)
+lectura_s = 0.15                  # cada cuánto mira el chat mientras el bot escribe (cada mirada tarda ~0,1 s)
 
 [modelos]                         # solo con Orca: el chat del bot usa un modelo base barato y rápido (p. ej. Haiku)
 elegir = true                     # «pensalo bien» -> medio; «pensá mucho / a fondo» -> alto; «con Opus/Kimi…» -> ese

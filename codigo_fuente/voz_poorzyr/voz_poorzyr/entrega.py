@@ -15,7 +15,7 @@ import threading
 import time
 from pathlib import Path
 
-from .respuesta import FORMATO
+from .respuesta import FORMATO, TEXTO_EMPEZADO
 from .texto import partir
 
 # Windows admite 32.767 caracteres por línea de comandos, contando los que se escapan.
@@ -49,9 +49,11 @@ class EntregaOrca:
     Con `esperar_respuesta_s` > 0, `entregar` espera a que el bot conteste y devuelve su respuesta (para decirla en voz alta).
     """
 
-    def __init__(self, sesion: str, titulo: str, ejecutable: str, esperar_respuesta_s: float = 0):
+    def __init__(self, sesion: str, titulo: str, ejecutable: str, esperar_respuesta_s: float = 0,
+                 lectura_s: float = 0.15):
         self._orca = buscar_orca(ejecutable)
         self._espera = esperar_respuesta_s
+        self.lectura_s = max(0.05, lectura_s)
         if not sesion or "REEMPLAZAR" in sesion:
             if not titulo:
                 raise ErrorEntrega("Pon en config.toml, [orca], el ID del chat (sesion) o el nombre del bot (titulo).")
@@ -61,6 +63,11 @@ class EntregaOrca:
         self.sesion = sesion
         self.titulo = titulo
         self.envio_s, self.lecturas = 0.0, 0  # del último pedido (tiempos.py)
+
+    @property
+    def responde(self) -> bool:
+        """Espera la respuesta para decirla aquí (si no, el bot habla en su chat y no hay nada que decir)."""
+        return self._espera > 0
 
     def _chat_home(self, bot: str) -> str | None:
         """El chat Home del bot, abierto. None si no hay un bot con ese nombre: entonces se busca un chat por título."""
@@ -135,16 +142,17 @@ class EntregaOrca:
     def _esperar_respuesta(self, enviado: str, al_avanzar=None) -> str | None:
         """Espera el turno del bot y devuelve su respuesta. Si tarda o falla, el mensaje ya llegó: no es error.
 
-        Con `al_avanzar`, mientras el turno sigue abierto lee el chat (~0,15 s por lectura) y le pasa lo escrito.
+        Con `al_avanzar`, mientras el turno sigue abierto lee el chat y le pasa lo escrito. Orca no avisa cuando
+        el bot escribe, así que se lee cada `lectura_s` (cada lectura tarda ~0,11 s); en cuanto la parte «VOZ:»
+        está completa (empezó «TEXTO:») deja de leer: lo que falta es solo para mostrar y llega con `agent wait`.
         """
         segundos = int(min(600, self._espera))
         fin: dict = {}
         espera = threading.Thread(target=self._esperar_turno, args=(enviado, segundos, fin), daemon=True)
         espera.start()
-        pausa, visto = 0.3, ""
-        while al_avanzar and espera.is_alive():
-            espera.join(pausa)
-            pausa = min(1.0, pausa * 1.2)  # rápido al principio; las respuestas largas se leen menos seguido
+        visto = ""
+        while al_avanzar and espera.is_alive() and not TEXTO_EMPEZADO.search(visto):
+            espera.join(self.lectura_s)
             if not espera.is_alive():
                 break
             self.lecturas += 1

@@ -102,3 +102,40 @@ def test_orca_avisa_mientras_escribe(tmp_path, monkeypatch):
     vistos = []
     assert orca.entregar("hola", al_avanzar=lambda t: vistos.append(t) or termino.set()) == "VOZ: Sí.\nTEXTO: ab"
     assert vistos == ["VOZ: Sí.\nTEXTO: a"]
+
+
+def test_deja_de_leer_cuando_la_voz_esta_completa(tmp_path, monkeypatch):
+    """Mejora 8: lee seguido mientras escribe la parte VOZ; con «TEXTO:» empezado ya no hace falta leer más."""
+    ejecutable = tmp_path / "orca.exe"
+    ejecutable.touch()
+    termino, lecturas = threading.Event(), []
+    yo = {"role": "user", "text": "hola"}
+    escritos = ["VOZ: Sí", "VOZ: Sí. Claro.", "VOZ: Sí. Claro.\nTEXTO: a"]
+
+    def llamar(self, *a, **k):
+        if a[1] == "send":
+            return {"ok": True, "result": {"status": "accepted", "requestId": "r1"}}
+        if a[1] == "wait":
+            termino.wait(5)
+            return {"ok": True, "result": {"status": "done"}}
+        if termino.is_set():
+            return {"ok": True, "result": {"state": "done", "entries": [yo, {"role": "assistant", "text": escritos[-1] + "bc"}]}}
+        lecturas.append(1)
+        texto = escritos[min(len(lecturas), len(escritos)) - 1]
+        return {"ok": True, "result": {"state": "working", "entries": [yo, {"role": "assistant", "text": texto}]}}
+
+    monkeypatch.setattr(EntregaOrca, "_llamar", llamar)
+    monkeypatch.setattr("voz_poorzyr.entrega.partir", lambda t, n: ["hola"])
+    orca = EntregaOrca("orca_session_id:a", "B", str(ejecutable), esperar_respuesta_s=5, lectura_s=0.05)
+    vistos = []
+    hilo = threading.Thread(target=lambda: vistos.append(orca.entregar("hola", al_avanzar=vistos.append)))
+    hilo.start()
+    for _ in range(40):
+        if len(vistos) >= 3:
+            break
+        threading.Event().wait(0.05)
+    threading.Event().wait(0.3)  # tiempo de sobra para varias lecturas más, si siguiera leyendo
+    assert len(lecturas) == 3 and orca.lecturas == 3
+    termino.set()
+    hilo.join(5)
+    assert vistos[-1] == "VOZ: Sí. Claro.\nTEXTO: abc"
