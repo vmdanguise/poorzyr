@@ -74,6 +74,8 @@ class Config:
     programas: dict | None = None
     # Mientras habla sigue escuchando: «NOMBRE» o «para» la hacen callar (si no, el micrófono se pausa).
     interrumpir: bool = True
+    # Con parlantes la voz se oiría a sí misma: solo se la interrumpe con auriculares (botón 🎧 de la ventanita).
+    auriculares: bool = False
     # Modo activo: tras responder, durante estos segundos se le habla sin repetir el nombre (0 = siempre el nombre).
     activo_s: float = 20.0
     # Llamadas: si otro programa usa el micrófono, no escucha ni habla. Los de la lista no cuentan como llamada.
@@ -158,6 +160,7 @@ def cargar(ruta: Path = RAIZ / "config.toml") -> Config:
         robot=bool(ventana.get("robot", False)),
         programas={k: v for k, v in datos.get("rapidas", {}).items() if isinstance(v, str)} or None,
         interrumpir=bool(voz.get("interrumpir", True)),
+        auriculares=bool(voz.get("auriculares", False)),
         activo_s=float(escucha.get("activo_s", 20)),
         detectar_llamadas=bool(microfono.get("detectar_llamadas", True)),
         no_son_llamada=tuple(n.lower() for n in microfono.get("no_son_llamada", ())),

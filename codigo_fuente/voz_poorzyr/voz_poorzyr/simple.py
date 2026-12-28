@@ -44,6 +44,8 @@ class VentanaSimple(QWidget):
         self.setFixedSize(self._ancho, self._alto)
         pantalla = self._qt.primaryScreen().availableGeometry()
         self.move(pantalla.right() - self.width() - 16, pantalla.top() + 16)
+        if self._hay_boton_salida():
+            self.setToolTip(_AYUDA_SALIDA[bool(app.auriculares)])
         self._temporizador = QTimer(self, timeout=self._revisar)
         self._temporizador.start(80 if robot else 250)
 
@@ -58,7 +60,7 @@ class VentanaSimple(QWidget):
         if self._microfono.silenciado:
             texto = f"{self._atajo} para volver a escuchar"
         elif ultimo and time.monotonic() - ultimo.momento < S_TEXTO:
-            texto = ultimo.detalle if ultimo.tipo in ("error", "bloqueado", "confirmar", "respondido") else ultimo.texto
+            texto = ultimo.detalle if ultimo.tipo in ("error", "bloqueado", "confirmar", "respondido", "candado", "callado", "pasivo") else ultimo.texto
         else:
             texto = f"Di «{self._app.nombre}, …»" if self._app.exige_nombre else "Habla cuando quieras"
         return vista.titulo, vista.color, _recortar(texto, 80), vista.ojos if not vista.trabajando else "trabajando"
@@ -80,7 +82,7 @@ class VentanaSimple(QWidget):
         fondo.addRoundedRect(QRectF(0, 0, self._ancho, self._alto), 14, 14)
         p.fillPath(fondo, QColor(3, 12, 22, 225))
         if self._robot:
-            hablando = bool(getattr(self._microfono, "pausado", False))
+            hablando = bool(getattr(self._microfono, "pausado", False) or getattr(self._app, "hablando", False))
             dibujo_robot.dibujar(p, QRectF(4, 4, 88, self._alto - 8), time.monotonic() - self._inicio,
                                  "abiertos" if ojos == "trabajando" else ojos, color, hablando, ojos == "trabajando")
         else:
@@ -102,16 +104,29 @@ class VentanaSimple(QWidget):
                    Qt.AlignmentFlag.AlignTop | Qt.TextFlag.TextWordWrap, texto)
         p.setPen(QColor(190, 215, 230, 150))
         p.drawText(self._boton_cerrar(), Qt.AlignmentFlag.AlignCenter, "×")
+        if self._hay_boton_salida():
+            _dibujar_salida(p, self._boton_salida(), bool(getattr(self._app, "auriculares", False)))
         p.end()
 
     def _boton_cerrar(self) -> QRectF:
         return QRectF(self._ancho - 24, 4, 20, 20)
+
+    def _boton_salida(self) -> QRectF:
+        """Debajo de la ×: auriculares o parlantes (solo si hay voz que habla)."""
+        return QRectF(self._ancho - 24, self._alto - 26, 20, 20)
+
+    def _hay_boton_salida(self) -> bool:
+        return bool(getattr(self._app, "con_voz", False))
 
     def mousePressEvent(self, evento) -> None:
         if evento.button() != Qt.MouseButton.LeftButton:
             return
         if self._boton_cerrar().contains(evento.position()):
             self.close()
+        elif self._hay_boton_salida() and self._boton_salida().adjusted(-4, -4, 4, 4).contains(evento.position()):
+            self._app.alternar_auriculares()  # auriculares: «para» la corta; parlantes: no escucha mientras habla
+            self.setToolTip(_AYUDA_SALIDA[self._app.auriculares])
+            self.update()
         elif evento.position().x() < self._izquierda - 6:
             self._microfono.alternar_silencio()  # clic en el círculo: silenciar o activar
             self._revisar()
@@ -129,6 +144,42 @@ class VentanaSimple(QWidget):
         self._temporizador.stop()
         evento.accept()
         self._qt.quit()
+
+
+_AYUDA_SALIDA = {
+    True: "Auriculares: te escucho mientras hablo; «para» o mi nombre me cortan. Clic: parlantes.",
+    False: "Parlantes: no te escucho mientras hablo (si no, me oigo a mí misma). Clic: auriculares.",
+}
+
+
+def _dibujar_salida(p: QPainter, caja: QRectF, auriculares: bool) -> None:
+    """Dibujo de unos auriculares (cian, se puede interrumpir) o de un parlante (gris)."""
+    from PySide6.QtGui import QPen
+
+    color = QColor("#35dcff") if auriculares else QColor(190, 215, 230, 150)
+    lapiz = QPen(color, 1.8)
+    lapiz.setCapStyle(Qt.PenCapStyle.RoundCap)
+    p.setPen(lapiz)
+    p.setBrush(Qt.BrushStyle.NoBrush)
+    x, y, w, h = caja.x(), caja.y(), caja.width(), caja.height()
+    if auriculares:
+        p.drawArc(QRectF(x + 3, y + 3, w - 6, h - 4), 0, 180 * 16)
+        p.setBrush(color)
+        p.drawRoundedRect(QRectF(x + 2, y + h / 2, 4, 7), 1.5, 1.5)
+        p.drawRoundedRect(QRectF(x + w - 6, y + h / 2, 4, 7), 1.5, 1.5)
+    else:
+        cuerpo = QPainterPath()
+        cuerpo.moveTo(x + 3, y + h / 2 - 3)
+        cuerpo.lineTo(x + 7, y + h / 2 - 3)
+        cuerpo.lineTo(x + 12, y + 4)
+        cuerpo.lineTo(x + 12, y + h - 4)
+        cuerpo.lineTo(x + 7, y + h / 2 + 3)
+        cuerpo.lineTo(x + 3, y + h / 2 + 3)
+        cuerpo.closeSubpath()
+        p.setBrush(color)
+        p.drawPath(cuerpo)
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.drawArc(QRectF(x + 9, y + 6, 7, h - 12), -50 * 16, 100 * 16)
 
 
 def _recortar(texto: str, maximo: int) -> str:

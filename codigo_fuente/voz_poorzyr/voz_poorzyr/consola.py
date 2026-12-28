@@ -10,6 +10,10 @@ def estado(app, microfono) -> str:
         return "SIN MICRÓFONO · reintentando"
     if microfono.silenciado:
         return "MICRÓFONO SILENCIADO"
+    if getattr(app, "en_llamada", False):
+        return f"EN LLAMADA ({app.llamada}) · no escucho"
+    if getattr(app, "bloqueado", False):
+        return f"BLOQUEADO · di «{app.nombre}, clave …»"
     if app.respondiendo:
         return "MODO ACTIVO · ejecutando y respondiendo"
     return f"MODO PASIVO · espero «{app.nombre}, …»" if app.exige_nombre else "ESCUCHANDO · todo se envía"

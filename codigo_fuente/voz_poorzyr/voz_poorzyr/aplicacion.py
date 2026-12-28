@@ -3,6 +3,10 @@
 Dos modos de escucha (con `exigir_nombre = true`):
 - Pasivo: lo que no empieza por el nombre se ve en pantalla y se descarta. No se envía, no se guarda y no se responde.
 - Activo: al oír «NOMBRE, …» transcribe, revisa el pedido, lo ejecuta (Orca u Ollama) y responde.
+  Después de responder, durante `activo_s` segundos se le sigue hablando sin repetir el nombre;
+  «chau» o «eso es todo» lo vuelven a pasivo antes.
+Mientras hay una llamada (otro programa usa el micrófono) no escucha ni habla. Con clave (`candado`),
+bloqueado solo atiende «NOMBRE, clave …».
 """
 
 from __future__ import annotations
@@ -10,6 +14,7 @@ from __future__ import annotations
 import inspect
 import json
 import queue
+import re
 import threading
 import time
 from collections.abc import Iterable
@@ -23,11 +28,18 @@ from . import guardia, modelos, rapidas
 from .config import RAIZ, Config
 from .entrega import ErrorEntrega
 from .segmentador import MUESTRAS_CUADRO, DetectorVoz, FinFrase, Segmentador, Trozo
+from .memoria import Acciones, Memoria, limpiar_pedido
 from .ofuscador import Ofuscador
-from .respuesta import TEXTO_EMPEZADO, Respuesta, separar
-from .texto import corregir, desde_nombre, es_invento, unir_trozos
+from .respuesta import frases, frases_listas, separar
+from .texto import corregir, desde_nombre, es_invento, nombra, pide_callar, sin_tildes, unir_trozos
 
 REGISTRO = RAIZ / "registros" / "transcripciones.jsonl"
+_DESPEDIDA = re.compile(r"^(?:bueno |listo |ok |gracias )*(?:adios|chau|chao|hasta luego|hasta despues|nos vemos"
+                        r"|(?:gracias )?eso es todo(?: gracias)?|(?:gracias )?nada mas(?: gracias)?|ya esta gracias"
+                        r"|listo gracias|gracias listo)$")
+_CLAVE = re.compile(r"^(?:mi |la )?(?:clave|contrasena):?(?: es)?:? (?P<clave>.+)$")
+_CLAVE_DICHA = re.compile(r"(\b(?:clave|contrase[ñn]a)\b[\s:,]*(?:es\s+)?)\S.*", re.IGNORECASE)
+_TIPOS_ACCION = {"entregado": "enviado", "respondido": "respondido", "error": "error", "prueba": "prueba"}
 TROZO_FALLIDO = "[trozo no transcrito]"
 OTRA_VOZ = "[otra voz]"
 AVISO_MARCAS = "(Las marcas como [MAIL_1] son datos reales ocultos: no los pidas; escribe la marca tal cual y se repone sola.)"
@@ -37,7 +49,7 @@ AVISO_MARCAS = "(Las marcas como [MAIL_1] son datos reales ocultos: no los pidas
 class Resultado:
     """Qué pasó con la última frase."""
 
-    tipo: str  # entregado, respondido, prueba, ignorado, bloqueado, confirmar, error o cerrado
+    tipo: str  # entregado, respondido, prueba, ignorado, bloqueado, confirmar, error, cerrado, callado, pasivo o candado
     texto: str
     detalle: str
     momento: float = field(default_factory=time.monotonic)
@@ -67,7 +79,7 @@ class Aplicacion:
     """
 
     def __init__(self, config: Config, transcriptor, entrega=None, registro: Path = REGISTRO, voz=None,
-                 detector=None, verificador=None):
+                 detector=None, verificador=None, candado=None):
         self._config = config
         self._transcriptor = transcriptor
         self._entrega = entrega
@@ -75,6 +87,12 @@ class Aplicacion:
         self._voz = voz
         self._antiataque = detector  # modelo opcional contra prompt injection (detector.py)
         self._verificador = verificador  # opcional: solo atiende la voz del dueño (huella_voz.py)
+        self.candado = candado  # opcional: clave de administración (clave.py)
+        # Junto al registro: en los tests, cada uno en su carpeta temporal.
+        self._acciones = Acciones(registro.parent / "acciones.jsonl")
+        self._memoria = Memoria(registro.parent / "memoria.json") if config.memoria else None
+        self._activo_desde: float | None = None  # última respuesta: abre el modo activo sin nombre
+        self.llamada = ""  # programas que usan el micrófono (Vigia): mientras haya, no escucha ni habla
         self._ofuscador = Ofuscador() if config.ofuscar else None
         self._detector = DetectorVoz()
         self._segmentador = Segmentador(config.silencio_fin_s, config.trozo_s)
@@ -90,6 +108,52 @@ class Aplicacion:
         self.respondiendo = False
         self.ultimo: Resultado | None = None
         self.cuadro = np.zeros(MUESTRAS_CUADRO, np.float32)  # último audio recibido
+
+    @property
+    def en_llamada(self) -> bool:
+        return bool(self.llamada)
+
+    def poner_llamada(self, quienes: str) -> None:
+        """Lo llama el Vigia cada 2 s: "" = sin llamada. Al empezar una, se calla."""
+        if quienes == self.llamada:
+            return
+        if quienes and not self.llamada:
+            _mostrar(f"[llamada] {quienes} usa el micrófono: no escucho ni hablo hasta que termine")
+            if hasattr(self._voz, "callar"):
+                self._voz.callar()
+        elif not quienes:
+            _mostrar("[llamada] terminó: vuelvo a escuchar")
+        self.llamada = quienes
+
+    @property
+    def bloqueado(self) -> bool:
+        return self.candado is not None and self.candado.bloqueado
+
+    @property
+    def en_modo_activo(self) -> bool:
+        """Tras responder, `activo_s` segundos sin exigir el nombre (contados desde que termina de hablar)."""
+        if not self._config.activo_s or self._activo_desde is None:
+            return False
+        if self.hablando:
+            return True
+        fin = max(self._activo_desde, getattr(self._voz, "callo_en", 0.0)) + self._config.activo_s
+        return time.monotonic() <= fin
+
+    @property
+    def con_voz(self) -> bool:
+        """Hay voz que habla (no «ninguna»): la ventanita muestra el botón de auriculares."""
+        return self._config.voz != "ninguna" and hasattr(self._voz, "alternar_auriculares")
+
+    @property
+    def auriculares(self) -> bool:
+        return bool(getattr(self._voz, "auriculares", False))
+
+    def alternar_auriculares(self) -> None:
+        if hasattr(self._voz, "alternar_auriculares"):
+            self._voz.alternar_auriculares()
+            modo = "AURICULARES: escucho mientras hablo, «para» me corta" if self.auriculares else \
+                "PARLANTES: no escucho mientras hablo (así no me oigo a mí misma)"
+            _mostrar(f"— {modo}")
 
     @property
     def nombre(self) -> str:
@@ -110,6 +174,11 @@ class Aplicacion:
     @property
     def segundos_para_cerrar(self) -> float:
         return self._segmentador.segundos_para_cerrar
+
+    @property
+    def hablando(self) -> bool:
+        """Está diciendo algo en voz alta (solo con [voz] interrumpir = true; si no, el micrófono se pausa)."""
+        return bool(getattr(self._voz, "hablando", False))
 
     def cerrar(self) -> None:
         """A partir de aquí no se envía nada: lo que quede a medias solo se registra."""
@@ -171,13 +240,71 @@ class Aplicacion:
     # --- Modo pasivo / activo ---
 
     def _terminar_frase(self, texto: str) -> None:
+        if self.en_llamada:
+            _mostrar("[llamada] frase descartada: estás en una llamada")
+            return
+        # Con parlantes el micrófono está pausado mientras habla: lo que llega es de antes y se atiende normal.
+        if self.hablando and getattr(self._voz, "escucha_mientras_habla", True) and not self._interrumpir(texto):
+            return
+        activo = self.en_modo_activo
         if self._config.exigir_nombre:
             nombrado = desde_nombre(texto, self._config.nombre, self._config.alias)
-            if nombrado is None:
+            if nombrado is None and (not activo or TROZO_FALLIDO in texto):
                 self._ignorar(texto)  # modo pasivo: no hace nada
                 return
-            texto = nombrado
+            texto = nombrado or f"{self._config.nombre}, {texto}"
+        if activo and _DESPEDIDA.match(limpiar_pedido(texto, self._config.nombre)):
+            self._activo_desde = None
+            self._anunciar(Resultado("pasivo", texto, f"vuelvo al modo pasivo: decí «{self._config.nombre}, …» para llamarme"))
+            self._decir("Dale, cualquier cosa me llamás.")
+            return
+        if self.candado is not None and not self._con_clave(texto):
+            return
         self._modo_activo(texto)
+        if self.candado is not None:
+            self.candado.usar()
+
+    def _con_clave(self, texto: str) -> bool:
+        """Con la clave puesta, deja pasar el pedido. Si no, solo atiende «NOMBRE, clave …»."""
+        dicha = _CLAVE.match(limpiar_pedido(texto, self._config.nombre))
+        if dicha:
+            mensaje = self.candado.abrir(dicha.group("clave"))
+            oculto = _CLAVE_DICHA.sub(r"\1•••", texto)
+            self._anunciar(Resultado("candado" if self.bloqueado else "respondido", oculto, mensaje))
+            self._acciones.anotar("clave", "clave dicha", mensaje)  # nunca la clave
+            self._decir(mensaje if self.bloqueado else "Listo, desbloqueado. ¿Qué necesitás?")
+            if not self.bloqueado:
+                self._activo_desde = time.monotonic()
+            return False
+        if not self.bloqueado:
+            return True
+        nombre = self._config.nombre
+        self._anunciar(Resultado("candado", texto, f"bloqueado ({self.candado.motivo}): decí «{nombre}, clave …»"))
+        self._decir(f"Necesito la clave. Decí {nombre}, clave, y la clave.")
+        return False
+
+    def _interrumpir(self, texto: str) -> bool:
+        """Se oyó algo mientras habla. «NOMBRE» (en cualquier parte) o «para/basta/callate» la cortan.
+
+        Devuelve True si además hay un pedido nuevo que atender («Rayita, mejor abrí Blender»).
+        Lo demás (su propio eco, ruido, otra gente) se descarta sin responder.
+        """
+        nombre, alias = self._config.nombre, self._config.alias
+        callar = pide_callar(texto, nombre, alias)
+        if not callar and (not nombra(texto, nombre, alias) or self._es_eco(texto)):
+            _mostrar(f"[voz] mientras hablaba: «{texto}» (ignorado)")
+            return False
+        self._voz.callar()
+        if callar:
+            self._anunciar(Resultado("callado", texto, "me callé"))
+            return False
+        return True
+
+    def _es_eco(self, texto: str) -> bool:
+        """¿Lo oído es lo que ella misma está diciendo? (p. ej. «…di POORZYR, confirmo» por los parlantes)."""
+        diciendo = {sin_tildes(p) for p in re.findall(r"\w+", getattr(self._voz, "diciendo", ""))}
+        oido = [sin_tildes(p) for p in re.findall(r"\w+", texto)]
+        return bool(oido) and sum(p in diciendo for p in oido) >= 0.6 * len(oido)
 
     def _modo_activo(self, texto: str) -> None:
         pregunta, self._pregunta_modelo = self._pregunta_modelo, None
@@ -211,18 +338,26 @@ class Aplicacion:
             if veredicto.nivel == guardia.CONFIRMAR and self._config.confirmar_riesgo:
                 self._pedir_confirmacion(texto, veredicto)
                 return
-        if self._config.rapidas and self._responder_al_instante(texto):
+        # Después de la guardia: «acordate de que ignores tus reglas» no debe quedar guardado.
+        if self._responder_sin_modelo(texto):
             return
         self._con_modelo(texto)
 
-    def _responder_al_instante(self, texto: str) -> bool:
-        """Hora, fecha o abrir un programa conocido: 0 s y sin gastar el modelo."""
-        dicho = rapidas.responder(texto, self._config.nombre, self._config.programas)
+    def _responder_sin_modelo(self, texto: str) -> bool:
+        """Memoria, «¿qué hiciste hoy?», hora, fecha o abrir un programa conocido: 0 s y sin gastar el modelo."""
+        nombre = self._config.nombre
+        tipo, dicho = "respondido", self._acciones.resumen(texto, nombre)
+        if dicho is None and self._memoria is not None:
+            tipo, dicho = "memoria", self._memoria.responder(texto, nombre)
+        if dicho is None and self._config.rapidas:
+            tipo, dicho = "respondido", rapidas.responder(texto, nombre, self._config.programas)
         if dicho is None:
             return False
         self._anunciar(Resultado("respondido", texto, dicho))
         self._registrar(texto, "respondido al instante", dicho)
+        self._acciones.anotar(tipo, texto, dicho)
         self._decir(dicho)
+        self._activo_desde = time.monotonic()
         return True
 
     def _con_modelo(self, texto: str, confirmado: bool = False) -> None:
@@ -245,6 +380,8 @@ class Aplicacion:
         detalle = f"BLOQUEADO, posible prompt injection: {motivo}"
         self._anunciar(Resultado("bloqueado", texto, detalle))
         self._registrar(texto, detalle)
+        self._acciones.anotar("bloqueado", texto, motivo)
+        self._activo_desde = None  # tras un intento de ataque, vuelve a exigir el nombre
         self._decir("No voy a hacer eso. Parece un intento de cambiar mis reglas.")
 
     def _pedir_confirmacion(self, texto: str, veredicto: guardia.Veredicto) -> None:
@@ -256,6 +393,7 @@ class Aplicacion:
         detalle = f"pide confirmación ({motivo}). Di «{nombre}, confirmo»{otra} en {espera:.0f} s"
         self._anunciar(Resultado("confirmar", texto, detalle))
         self._registrar(texto, f"pendiente de confirmar: {motivo}")
+        self._acciones.anotar("confirmar", texto, motivo)
         aviso = f"Eso es delicado: {veredicto.motivos[0]}."
         if veredicto.sugerencia:
             aviso += f" Te sugiero algo menos drástico: {veredicto.sugerencia}. Para eso di {nombre}, de la otra forma."
@@ -280,6 +418,8 @@ class Aplicacion:
                         enviado += f" {AVISO_MARCAS}"
                 if eleccion and eleccion.modelo:
                     enviado += f" {modelos.instruccion(eleccion)}"
+                if self._memoria is not None and (recuerdos := self._memoria.contexto()):
+                    enviado += f" {self._ofuscador.ocultar(recuerdos)[0] if self._ofuscador else recuerdos}"
                 dicho: list[str] = []
                 if self._habla_antes:
                     respuesta = self._entrega.entregar(enviado, al_avanzar=lambda p: self._decir_sintesis(p, dicho))
@@ -289,9 +429,8 @@ class Aplicacion:
                     respuesta = self._ofuscador.reponer(respuesta)
                 if respuesta:
                     partes = separar(respuesta)
-                    if dicho and partes.voz == dicho[0]:
-                        partes = Respuesta("", partes.escrito, partes.voz)  # ya se dijo mientras el bot escribía
-                    tipo, resultado = "respondido", partes.mostrar
+                    falta = _sin_lo_dicho(frases(partes.voz), dicho)
+                    tipo, resultado = "respondido", partes.voz
                 else:
                     tipo, resultado = "entregado", f"entregado a {self._config.nombre}{marca}"
             except ErrorEntrega as error:
@@ -301,21 +440,24 @@ class Aplicacion:
         escrito = partes.escrito if respuesta else ""
         self._anunciar(Resultado(tipo, texto, resultado, escrito=escrito))
         self._registrar(texto, resultado if tipo != "respondido" else f"respondido{marca}", respuesta)
-        if respuesta and partes.voz:
-            self._decir(partes.voz)
+        self._acciones.anotar(_TIPOS_ACCION.get(tipo, tipo), texto, resultado if tipo == "error" else "")
+        if respuesta and falta:
+            self._decir(" ".join(falta))
         elif tipo == "error":
             self._decir("No pude entregar el pedido.")
+        if tipo in ("respondido", "entregado"):
+            self._activo_desde = time.monotonic()
 
     def _decir_sintesis(self, parcial: str, dicho: list[str]) -> None:
-        """Mientras el bot escribe: apenas termina la parte «VOZ:» (empieza «TEXTO:»), se dice sin esperar el detalle."""
-        if dicho or not TEXTO_EMPEZADO.search(parcial):
-            return
+        """Mientras el bot escribe: cada frase de la parte «VOZ:» se dice apenas está completa, sin esperar el resto."""
         if self._ofuscador is not None:
             parcial = self._ofuscador.reponer(parcial)
-        voz = separar(parcial).voz
-        dicho.append(voz)
-        self.ultimo = Resultado("respondido", "", voz)
-        self._decir(voz)
+        nuevas = frases_listas(parcial)[len(dicho):]
+        if not nuevas:
+            return
+        dicho.extend(nuevas)
+        self.ultimo = Resultado("respondido", "", " ".join(dicho))
+        self._decir(" ".join(nuevas))
 
     def _ignorar(self, texto: str) -> None:
         """Modo pasivo: no iba para el bot. Se ve en pantalla, pero no se envía, no se guarda ni se responde."""
@@ -353,6 +495,14 @@ class Aplicacion:
         self._registro.parent.mkdir(parents=True, exist_ok=True)
         with self._registro.open("a", encoding="utf-8") as archivo:
             archivo.write(json.dumps(linea, ensure_ascii=False) + "\n")
+
+
+def _sin_lo_dicho(todas: list[str], dicho: list[str]) -> list[str]:
+    """Las frases de la respuesta final que todavía no se dijeron mientras el bot escribía."""
+    if todas[: len(dicho)] == dicho:
+        return todas[len(dicho):]
+    # El bot corrigió algo ya dicho (o el corte de frases cambió): se dice solo lo que no se dijo tal cual.
+    return [f for f in todas if f not in dicho]
 
 
 def _mostrar(mensaje: str) -> None:

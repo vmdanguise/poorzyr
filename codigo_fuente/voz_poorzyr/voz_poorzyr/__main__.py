@@ -23,7 +23,13 @@ def main() -> int:
         salida.reconfigure(encoding="utf-8", errors="replace")
     opciones = _leer_opciones()
     try:
-        config = _con_nombre_del_bot(cargar(opciones.config) if opciones.config else cargar())
+        config = cargar(opciones.config) if opciones.config else cargar()
+        if opciones.crear_clave:
+            from .clave import crear
+
+            crear(config.clave_archivo)
+            return 0
+        config = _con_nombre_del_bot(config)
         if opciones.registrar_voz:
             return _registrar_voz(config)
         if opciones.comprobar:
@@ -51,6 +57,8 @@ def _leer_opciones() -> argparse.Namespace:
     grupo.add_argument("--comprobar", action="store_true", help="revisa modelo, micrófono y cerebro, sin escuchar ni enviar")
     grupo.add_argument("--texto", metavar="FRASE", help="prueba guardia y cerebro con una frase escrita, sin micrófono")
     grupo.add_argument("--registrar-voz", action="store_true", help="graba tu voz para que solo te atienda a ti")
+    grupo.add_argument("--crear-clave", action="store_true",
+                       help="crea (o cambia) la clave de administración; sin ella no ejecuta pedidos")
     return lector.parse_args()
 
 
@@ -100,6 +108,17 @@ def _crear_protecciones(config: Config) -> dict:
     return protecciones
 
 
+def _crear_candado(config: Config):
+    """Sin archivo de clave no hay candado: atiende como siempre."""
+    if not config.clave_archivo.is_file():
+        return None
+    from .clave import Candado
+
+    caduca = f"tras {config.clave_caduca_min:.0f} min sin pedidos o " if config.clave_caduca_min else ""
+    print(f"Con clave: bloqueado hasta oír «{config.nombre}, clave …»; se vuelve a bloquear {caduca}al bloquear la pantalla.")
+    return Candado(config.clave_archivo, config.clave_caduca_min)
+
+
 def _registrar_voz(config: Config) -> int:
     from .huella_voz import registrar
 
@@ -132,9 +151,22 @@ def _escuchar(config: Config, enviar: bool) -> int:
     if enviar:
         entrega = _crear_cerebro(config)
         print(f"Cerebro comprobado: {entrega.comprobar()}")
-    voz = voz_salida.ConMicrofonoPausado(voz_salida.crear(config), microfono)
+    if config.interrumpir:
+        preferencias = config.clave_archivo.parent / "preferencias.json"
+        voz = voz_salida.Interrumpible(voz_salida.crear(config), microfono, config.auriculares, preferencias)
+        print("Voz: con AURICULARES (podés cortarla con «para»)" if voz.auriculares else
+              "Voz: con PARLANTES (no escucha mientras habla); el botón de auriculares de la ventanita lo cambia")
+    else:
+        voz = voz_salida.ConMicrofonoPausado(voz_salida.crear(config), microfono)
+    candado = _crear_candado(config)
     transcriptor = _cargar_oido(config)
-    app = Aplicacion(config, transcriptor, entrega, voz=voz, **_crear_protecciones(config))
+    app = Aplicacion(config, transcriptor, entrega, voz=voz, candado=candado, **_crear_protecciones(config))
+    vigia = None
+    if sys.platform == "win32" and (config.detectar_llamadas or candado is not None):
+        from .llamada import Vigia
+
+        vigia = Vigia(app, config.no_son_llamada, config.detectar_llamadas, candado)
+        vigia.iniciar()
 
     microfono.iniciar()
     parar = threading.Event()
@@ -153,6 +185,8 @@ def _escuchar(config: Config, enviar: bool) -> int:
     except KeyboardInterrupt:
         pass
     app.cerrar()
+    if vigia is not None:
+        vigia.detener()
     parar.set()
     microfono.detener()
     trabajo.join()
@@ -240,6 +274,8 @@ def _comprobar(config: Config) -> int:
     print(f"Ocultar datos personales al cerebro: {'sí' if config.ofuscar else 'no'}")
     print(f"Cerebro: {_crear_cerebro(config).comprobar()}")
     print(f"Voz de respuesta: {config.voz}. Interfaz: {config.interfaz}.")
+    print(f"Modo activo tras responder: {config.activo_s:.0f} s. Detectar llamadas: {'sí' if config.detectar_llamadas else 'no'}. "
+          f"Memoria: {'sí' if config.memoria else 'no'}. Clave: {'sí' if config.clave_archivo.is_file() else 'no (--crear-clave)'}.")
     print("Todo listo. No se ha escuchado ni enviado nada.")
     return 0
 

@@ -7,11 +7,15 @@
 
 from __future__ import annotations
 
+import json
 import os
+import queue
 import re
 import shutil
 import subprocess
 import sys
+import threading
+import time
 from pathlib import Path
 
 MAXIMO_CARACTERES = 700
@@ -44,24 +48,50 @@ class SinVoz:
         pass
 
 
-class VozWindows:
+class _Proceso:
+    """Dice el texto con un programa externo y permite cortarlo a mitad (`callar`)."""
+
+    def __init__(self):
+        self._lock = threading.Lock()
+        self._proceso: subprocess.Popen | None = None
+
+    def _correr(self, orden: list[str], texto: str, **opciones) -> None:
+        with self._lock:
+            proceso = self._proceso = subprocess.Popen(
+                orden, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **opciones
+            )
+        try:
+            proceso.communicate(texto.encode("utf-8"), timeout=180)
+        except subprocess.TimeoutExpired:
+            proceso.kill()
+            proceso.wait()
+        finally:
+            with self._lock:
+                self._proceso = None
+
+    def callar(self) -> None:
+        with self._lock:
+            if self._proceso is not None and self._proceso.poll() is None:
+                self._proceso.kill()
+
+
+class VozWindows(_Proceso):
     def __init__(self, nombre: str = "", velocidad: int = 0):
+        super().__init__()
         self._entorno = os.environ | {"VOZ_NOMBRE": nombre, "VOZ_VELOCIDAD": str(max(-10, min(10, velocidad)))}
 
     def decir(self, texto: str) -> None:
         texto = para_decir(texto)
         if texto:
-            subprocess.run(
-                ["powershell", "-NoProfile", "-NonInteractive", "-Command", _SAPI],
-                input=texto.encode("utf-8"), env=self._entorno, capture_output=True,
-                timeout=180, creationflags=_SIN_VENTANA,
-            )
+            self._correr(["powershell", "-NoProfile", "-NonInteractive", "-Command", _SAPI], texto,
+                         env=self._entorno, creationflags=_SIN_VENTANA)
 
 
-class VozComando:
+class VozComando(_Proceso):
     """Mac (`say`) y Linux (`espeak-ng` o `spd-say`): la voz que ya trae el sistema. El texto va por stdin."""
 
     def __init__(self, nombre: str = "", velocidad: int = 0):
+        super().__init__()
         palabras = 175 + 15 * max(-10, min(10, velocidad))
         if sys.platform == "darwin":
             self._orden = ["say", "-r", str(palabras), *(["-v", nombre] if nombre else []), "-f", "-"]
@@ -75,7 +105,7 @@ class VozComando:
     def decir(self, texto: str) -> None:
         texto = para_decir(texto)
         if texto:
-            subprocess.run(self._orden, input=texto.encode("utf-8"), capture_output=True, timeout=180)
+            self._correr(self._orden, texto)
 
 
 def crear(config):
@@ -86,8 +116,87 @@ def crear(config):
     return SinVoz()
 
 
+class Interrumpible:
+    """Con [voz] interrumpir = true: habla en otro hilo, frase por frase, sin frenar la escucha.
+
+    - Con auriculares: el micrófono sigue escuchando mientras habla, para poder cortarla («NOMBRE» o «para»).
+    - Con parlantes: el micrófono se pausa mientras habla (si no, se oiría a sí misma y se cortaría sola).
+    El botón de la ventanita (o [voz] auriculares en config.toml) elige uno u otro.
+    `callar()` corta lo que está diciendo y descarta lo que esperaba turno.
+    """
+
+    def __init__(self, voz, microfono=None, auriculares: bool = False, preferencias: Path | None = None):
+        self._voz, self._microfono, self._preferencias = voz, microfono, preferencias
+        self._lock = threading.Lock()
+        self._cola: queue.SimpleQueue[tuple[int, str]] = queue.SimpleQueue()
+        self._turno = 0
+        self._pendientes = 0
+        self.diciendo = ""  # lo que suena ahora: si se oye el nombre ahí, es su propio eco
+        self.callo_en = 0.0  # time.monotonic() del final de la última frase dicha
+        self.auriculares = _leer_auriculares(preferencias, auriculares)
+        threading.Thread(target=self._hablar, name="voz", daemon=True).start()
+
+    @property
+    def hablando(self) -> bool:
+        return self._pendientes > 0
+
+    @property
+    def escucha_mientras_habla(self) -> bool:
+        return self.auriculares
+
+    def alternar_auriculares(self) -> None:
+        self.auriculares = not self.auriculares
+        if self._preferencias is not None:
+            try:
+                self._preferencias.parent.mkdir(parents=True, exist_ok=True)
+                self._preferencias.write_text(json.dumps({"auriculares": self.auriculares}), encoding="utf-8")
+            except OSError as error:
+                print(f"[voz] no pude guardar la preferencia de auriculares: {error}", flush=True)
+
+    def decir(self, texto: str) -> None:
+        with self._lock:
+            self._pendientes += 1
+            self._cola.put((self._turno, texto))
+
+    def callar(self) -> None:
+        with self._lock:
+            self._turno += 1
+        if hasattr(self._voz, "callar"):
+            self._voz.callar()
+
+    def _hablar(self) -> None:
+        while True:
+            turno, texto = self._cola.get()
+            pausa = self._microfono is not None and not self.auriculares
+            try:
+                if turno == self._turno:
+                    self.diciendo = texto
+                    if pausa:
+                        self._microfono.pausado = True
+                    self._voz.decir(texto)
+            except Exception as error:  # sin voz se sigue escuchando
+                print(f"[voz] no pude hablar: {error}", flush=True)
+            finally:
+                self.diciendo = ""
+                self.callo_en = time.monotonic()
+                with self._lock:
+                    self._pendientes -= 1
+                    if pausa and self._microfono is not None:
+                        self._microfono.pausado = False
+
+
+def _leer_auriculares(preferencias: Path | None, defecto: bool) -> bool:
+    """La última elección del botón (registros/preferencias.json) gana sobre config.toml."""
+    if preferencias is None or not preferencias.is_file():
+        return defecto
+    try:
+        return bool(json.loads(preferencias.read_text(encoding="utf-8")).get("auriculares", defecto))
+    except (ValueError, OSError, AttributeError):
+        return defecto
+
+
 class ConMicrofonoPausado:
-    """Mientras habla, el micrófono no escucha: así no se oye a sí mismo."""
+    """Con [voz] interrumpir = false: mientras habla, el micrófono no escucha; así no se oye a sí mismo."""
 
     def __init__(self, voz, microfono):
         self._voz, self._microfono = voz, microfono

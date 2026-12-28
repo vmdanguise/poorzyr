@@ -78,6 +78,18 @@ def nombra(texto: str, nombre: str, alias: tuple[str, ...] = ()) -> bool:
     return any(_fin_del_nombre(palabras, i, buscados) is not None for i in range(len(palabras)))
 
 
+_CALLAR = set("para pare parale basta calla callate callese silencio stop alto corta cortala suficiente".split())
+_RELLENO = set("ya ok okay bueno che por favor ahi ahora un momento de hablar te".split())
+
+
+def pide_callar(texto: str, nombre: str, alias: tuple[str, ...] = ()) -> bool:
+    """«Para», «Rayita, basta», «Callate ya»: la frase entera es una orden de callar (no «para» dentro de otra frase)."""
+    nombrado = desde_nombre(texto, nombre, alias)
+    resto = nombrado[nombrado.find(nombre) + len(nombre):] if nombrado else texto
+    palabras = [sin_tildes(p) for p in re.findall(r"\w+", resto)]
+    return any(p in _CALLAR for p in palabras) and all(p in _CALLAR or p in _RELLENO for p in palabras)
+
+
 def _fin_del_nombre(palabras: list[re.Match], i: int, buscados: list[str]) -> int | None:
     """Si el nombre empieza en la palabra `i` (solo, o partido en hasta 3 palabras: «Val Sir»), dónde termina."""
     for cuantas in (1, 2, 3):

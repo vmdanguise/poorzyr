@@ -5,6 +5,8 @@
 dispositivo = ""
 atajo_silencio = "ctrl+alt+m"
 empezar_silenciado = false
+detectar_llamadas = true          # si otro programa usa el micrófono (Meet, Teams, Zoom, Discord…), no escucha ni habla
+no_son_llamada = []               # programas que usan el micrófono sin ser llamada, p. ej. ["obs64.exe"]
 
 [segmentacion]
 silencio_fin_s = 0.9              # corto: responde rápido (súbelo si te corta a mitad de frase)
@@ -24,6 +26,10 @@ contexto = "Hola, {{NOMBRE_VISIBLE}}."  # solo lo usa Whisper; Parakeet lo ignor
 nombre = "{{NOMBRE}}"             # vacío = se llama como el bot de Orca enlazado ([orca] sesion o titulo)
 alias = [{{ALIAS}}]               # cómo oye mal el motor el nombre; cuentan como el nombre al inicio de la frase
 exigir_nombre = true              # modo pasivo hasta oír el nombre
+activo_s = 20                     # tras responder, estos segundos se le habla sin repetir el nombre («chau» lo corta; 0 = siempre el nombre)
+
+[memoria]                         # «acordate de que…», «olvidate de…», «¿qué recordás de mí?», «¿qué hiciste hoy?»
+activar = true                    # queda en registros\memoria.json (texto legible); nunca guarda claves ni tarjetas
 
 [cerebro]
 tipo = "{{CEREBRO}}"              # "ollama" (local, gratis) u "orca" (Claude en la nube)
@@ -62,11 +68,16 @@ detector_umbral = 0.5
 huella_voz = '{{HUELLA_VOZ}}'     # solo atiende tu voz; regístrala con: poorzyr.cmd --registrar-voz
 huella_modelo = '{{HUELLA_MODELO}}'
 huella_umbral = 0.5               # 0 a 1; más alto = más estricto (si no te reconoce, bájalo a 0.4)
+# Clave de administración: se crea con poorzyr.cmd --crear-clave (sin el archivo no se pide).
+# Bloqueado, solo atiende «{{NOMBRE_VISIBLE}}, clave …». Se vuelve a bloquear al bloquear la pantalla o tras estos minutos sin pedidos.
+clave_caduca_min = 10             # 0 = solo al bloquear la pantalla
 
 [voz]
 salida = "{{VOZ}}"                # "windows" (voz de Windows, sin descargas) o "ninguna"
 nombre = "Raul"                   # parte del nombre de la voz de Windows; si no existe, la primera en español
 velocidad = 1                     # -10 a 10
+interrumpir = true                # habla frase por frase y se la puede cortar con «{{NOMBRE_VISIBLE}}» o «para» (false = como antes)
+auriculares = false               # con parlantes no escucha mientras habla (se oiría a sí misma); el botón 🎧 de la ventanita lo cambia
 
 [ventana]
 interfaz = "{{INTERFAZ}}"         # "simple" (círculo de estado) o "consola" (sin ventana)
