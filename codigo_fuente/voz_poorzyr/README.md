@@ -109,6 +109,8 @@ mientras el bot sigue escribiendo; al final solo se dice lo que faltaba.
 
 **Al instante, sin modelo (`rapidas.py`, `[rapidas]`):** «¿qué hora es?», «¿qué día es hoy?», «abrí la calculadora»
 (también bloc de notas, explorador, paint, terminal, configuración). Más programas: `blender = 'C:\...\blender.exe'`.
+Volumen de la PC (`volumen.py`): «subí / bajá el volumen» (±10; «un poco» ±5, «bastante» ±20), «volumen al 30»,
+«volumen a la mitad», «volumen al máximo», «silenciá el sonido», «activá el sonido», «¿cuánto está el volumen?».
 
 ## Modelo según el énfasis (`[modelos]`, solo Orca)
 

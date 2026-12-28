@@ -14,7 +14,7 @@ El audio se procesa en memoria y no sale de la PC. Al cerebro solo llega texto, 
 4. **Transcribe:** Parakeet TDT v3 (o Whisper tiny) en la CPU.
 5. **Filtra:** solo atiende lo que empieza con su nombre («Rayita, …»).
 6. **Revisa:** la guardia bloquea intentos de prompt injection y pide confirmación para lo delicado.
-7. **Responde:** hora, fecha, memoria y abrir programas, al instante; lo demás va al cerebro. La respuesta se dice
+7. **Responde:** hora, fecha, volumen, memoria y abrir programas, al instante; lo demás va al cerebro. La respuesta se dice
    frase por frase, apenas el bot la escribe.
 
 ## Modos de escucha
