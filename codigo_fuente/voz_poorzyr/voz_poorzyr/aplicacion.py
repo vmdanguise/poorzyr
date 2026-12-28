@@ -31,6 +31,7 @@ from .segmentador import MUESTRAS_CUADRO, DetectorVoz, FinFrase, Segmentador, Tr
 from .memoria import Acciones, Memoria, limpiar_pedido
 from .ofuscador import Ofuscador
 from .respuesta import frases, frases_listas, separar
+from .tiempos import Cronometro, Tiempos
 from .texto import corregir, desde_nombre, es_invento, nombra, pide_callar, sin_tildes, unir_trozos
 
 REGISTRO = RAIZ / "registros" / "transcripciones.jsonl"
@@ -79,7 +80,7 @@ class Aplicacion:
     """
 
     def __init__(self, config: Config, transcriptor, entrega=None, registro: Path = REGISTRO, voz=None,
-                 detector=None, verificador=None, candado=None):
+                 detector=None, verificador=None, candado=None, tiempos: Tiempos | None = None):
         self._config = config
         self._transcriptor = transcriptor
         self._entrega = entrega
@@ -91,6 +92,8 @@ class Aplicacion:
         # Junto al registro: en los tests, cada uno en su carpeta temporal.
         self._acciones = Acciones(registro.parent / "acciones.jsonl")
         self._memoria = Memoria(registro.parent / "memoria.json") if config.memoria else None
+        self.tiempos = tiempos or Tiempos(registro.parent / "tiempos.jsonl", config.silencio_fin_s)
+        self._crono = Cronometro()  # el del pedido en curso
         self._activo_desde: float | None = None  # última respuesta: abre el modo activo sin nombre
         self.llamada = ""  # programas que usan el micrófono (Vigia): mientras haya, no escucha ni habla
         self._ofuscador = Ofuscador() if config.ofuscar else None
@@ -102,6 +105,8 @@ class Aplicacion:
         self._pregunta_modelo: _PreguntaModelo | None = None
         # Orca puede avisar mientras el bot escribe: así la síntesis se dice antes de que termine el detalle.
         self._habla_antes = entrega is not None and "al_avanzar" in inspect.signature(entrega.entregar).parameters
+        self._voz_avisa = voz is not None and "al_empezar" in inspect.signature(voz.decir).parameters
+        self._tipo: str | None = None  # el último Resultado del pedido en curso (para los tiempos)
         # Estado que muestra la interfaz.
         self.segundos_silencio_fin = config.silencio_fin_s
         self.ocupado = False
@@ -203,15 +208,24 @@ class Aplicacion:
     def _transcribir(self) -> None:
         trozos: list[str] = []
         audios: list[np.ndarray] = []
+        medidos: list[tuple[str, float, float]] = []  # (etapa, empieza, termina): el reloj arranca en el FinFrase
         while (evento := self._eventos.get()) is not None:
             self.ocupado = True
             if isinstance(evento, Trozo):
-                if self._verificador is not None and not audios and not self._es_el_dueno(evento.audio):
+                if self._verificador is not None and not audios:
+                    empieza = time.monotonic()
+                    dueno = self._es_el_dueno(evento.audio)
+                    medidos.append(("huella", empieza, time.monotonic()))
+                else:
+                    dueno = True
+                if not dueno:
                     audios.append(evento.audio)  # frase de otra voz: se descarta sin transcribirla (ahorra CPU)
                     trozos.append(OTRA_VOZ)
                 elif trozos[:1] != [OTRA_VOZ]:
                     audios.append(evento.audio)
+                    empieza = time.monotonic()
                     texto = self._transcribir_trozo(evento, previo=trozos[-1] if trozos else "")
+                    medidos.append(("oido", empieza, time.monotonic()))
                     if not es_invento(texto):
                         trozos.append(texto)
                         _mostrar(f"… {texto}")
@@ -219,8 +233,9 @@ class Aplicacion:
                 if trozos[:1] == [OTRA_VOZ]:
                     self._anunciar(Resultado("ignorado", "(otra voz)", "no es la voz registrada: ignorado sin transcribir"))
                 elif trozos:
-                    self._terminar_frase(corregir(unir_trozos(trozos), self._config.correcciones))
-                trozos, audios = [], []
+                    crono = _cronometro(evento.momento, medidos)
+                    self._terminar_frase(corregir(unir_trozos(trozos), self._config.correcciones), crono)
+                trozos, audios, medidos = [], [], []
             self.ocupado = False
 
     def _es_el_dueno(self, audio: np.ndarray) -> bool:
@@ -239,7 +254,18 @@ class Aplicacion:
 
     # --- Modo pasivo / activo ---
 
-    def _terminar_frase(self, texto: str) -> None:
+    def _terminar_frase(self, texto: str, crono: Cronometro | None = None) -> None:
+        self._crono, self._tipo = crono or Cronometro(), None
+        try:
+            self._atender(texto)
+        finally:
+            self._crono.hito("fin")
+            if self._tipo not in (None, "ignorado"):  # lo del modo pasivo no se mide: no iba para el bot
+                tipo = self._tipo
+                # Si la primera frase todavía espera turno en la voz, se informa cuando suene (o la callen).
+                self._crono.al_terminar(lambda c: self.tiempos.informar(c, tipo))
+
+    def _atender(self, texto: str) -> None:
         if self.en_llamada:
             _mostrar("[llamada] frase descartada: estás en una llamada")
             return
@@ -331,7 +357,8 @@ class Aplicacion:
             _mostrar("[guardia] el pedido pendiente de confirmar quedó cancelado")
 
         if self._config.guardia:
-            veredicto = guardia.revisar(texto, self._config.max_caracteres, self._antiataque)
+            with self._crono.etapa("guardia"):
+                veredicto = guardia.revisar(texto, self._config.max_caracteres, self._antiataque)
             if veredicto.nivel == guardia.BLOQUEADO:
                 self._bloquear(texto, veredicto)
                 return
@@ -346,11 +373,12 @@ class Aplicacion:
     def _responder_sin_modelo(self, texto: str) -> bool:
         """Memoria, «¿qué hiciste hoy?», hora, fecha o abrir un programa conocido: 0 s y sin gastar el modelo."""
         nombre = self._config.nombre
-        tipo, dicho = "respondido", self._acciones.resumen(texto, nombre)
-        if dicho is None and self._memoria is not None:
-            tipo, dicho = "memoria", self._memoria.responder(texto, nombre)
-        if dicho is None and self._config.rapidas:
-            tipo, dicho = "respondido", rapidas.responder(texto, nombre, self._config.programas)
+        with self._crono.etapa("local"):
+            tipo, dicho = "respondido", self._acciones.resumen(texto, nombre)
+            if dicho is None and self._memoria is not None:
+                tipo, dicho = "memoria", self._memoria.responder(texto, nombre)
+            if dicho is None and self._config.rapidas:
+                tipo, dicho = "respondido", rapidas.responder(texto, nombre, self._config.programas)
         if dicho is None:
             return False
         self._anunciar(Resultado("respondido", texto, dicho))
@@ -410,21 +438,28 @@ class Aplicacion:
         else:
             self.respondiendo = True
             try:
-                enviado = texto
-                if self._ofuscador is not None:
-                    enviado, tapados = self._ofuscador.ocultar(texto)
-                    if tapados:
-                        _mostrar(f"[privacidad] el cerebro no ve: {', '.join(sorted(set(tapados)))} -> {enviado}")
-                        enviado += f" {AVISO_MARCAS}"
-                if eleccion and eleccion.modelo:
-                    enviado += f" {modelos.instruccion(eleccion)}"
-                if self._memoria is not None and (recuerdos := self._memoria.contexto()):
-                    enviado += f" {self._ofuscador.ocultar(recuerdos)[0] if self._ofuscador else recuerdos}"
+                with self._crono.etapa("privacidad"):
+                    enviado = texto
+                    if self._ofuscador is not None:
+                        enviado, tapados = self._ofuscador.ocultar(texto)
+                        if tapados:
+                            _mostrar(f"[privacidad] el cerebro no ve: {', '.join(sorted(set(tapados)))} -> {enviado}")
+                            enviado += f" {AVISO_MARCAS}"
+                    if eleccion and eleccion.modelo:
+                        enviado += f" {modelos.instruccion(eleccion)}"
+                    if self._memoria is not None and (recuerdos := self._memoria.contexto()):
+                        enviado += f" {self._ofuscador.ocultar(recuerdos)[0] if self._ofuscador else recuerdos}"
                 dicho: list[str] = []
-                if self._habla_antes:
-                    respuesta = self._entrega.entregar(enviado, al_avanzar=lambda p: self._decir_sintesis(p, dicho))
-                else:
-                    respuesta = self._entrega.entregar(enviado)
+                with self._crono.etapa("cerebro"):
+                    if self._habla_antes:
+                        respuesta = self._entrega.entregar(enviado, al_avanzar=lambda p: self._decir_sintesis(p, dicho))
+                    else:
+                        respuesta = self._entrega.entregar(enviado)
+                for etapa, atributo in (("envio", "envio_s"), ("lecturas", "lecturas")):
+                    if isinstance(valor := getattr(self._entrega, atributo, None), (int, float)):
+                        self._crono.sumar(etapa, valor)
+                if respuesta:
+                    self._crono.hito("primer_texto")
                 if self._ofuscador is not None:
                     respuesta = self._ofuscador.reponer(respuesta)
                 if respuesta:
@@ -450,6 +485,7 @@ class Aplicacion:
 
     def _decir_sintesis(self, parcial: str, dicho: list[str]) -> None:
         """Mientras el bot escribe: cada frase de la parte «VOZ:» se dice apenas está completa, sin esperar el resto."""
+        self._crono.hito("primer_texto")
         if self._ofuscador is not None:
             parcial = self._ofuscador.reponer(parcial)
         nuevas = frases_listas(parcial)[len(dicho):]
@@ -472,13 +508,19 @@ class Aplicacion:
     def _decir(self, texto: str) -> None:
         if self._voz is None or self._cerrando.is_set():
             return
+        crono = self._crono
         try:
-            self._voz.decir(texto)
+            if self._voz_avisa:  # Interrumpible habla en otro hilo: avisa cuando empieza a sonar de verdad
+                self._voz.decir(texto, al_empezar=crono.esperar_voz())
+            else:
+                crono.hito("primera_voz")
+                self._voz.decir(texto)
         except Exception as error:  # sin voz se sigue escuchando
             _mostrar(f"[voz] no pude hablar: {error}")
 
     def _anunciar(self, resultado: Resultado) -> None:
         self.ultimo = resultado
+        self._tipo = resultado.tipo
         _mostrar(f"» {resultado.texto}\n           [{resultado.detalle}]")
         if resultado.escrito:
             sangria = "\n           "
@@ -495,6 +537,17 @@ class Aplicacion:
         self._registro.parent.mkdir(parents=True, exist_ok=True)
         with self._registro.open("a", encoding="utf-8") as archivo:
             archivo.write(json.dumps(linea, ensure_ascii=False) + "\n")
+
+
+def _cronometro(inicio: float, medidos: list[tuple[str, float, float]]) -> Cronometro:
+    """Lo que el oído (o la huella) hizo antes del fin de frase va a «…_antes»: no te hizo esperar."""
+    crono = Cronometro(inicio)
+    for etapa, empieza, termina in medidos:
+        if empieza < inicio:
+            crono.sumar("antes", min(termina, inicio) - empieza)
+        if termina > inicio:
+            crono.sumar(etapa, termina - max(empieza, inicio))
+    return crono
 
 
 def _sin_lo_dicho(todas: list[str], dicho: list[str]) -> list[str]:

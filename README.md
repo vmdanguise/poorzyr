@@ -48,6 +48,7 @@ El valor inicial es `[voz] auriculares` en `config.toml`. Con `interrumpir = fal
 
 ```powershell
 C:\POORZYR\poorzyr.cmd --crear-clave
+C:\POORZYR\poorzyr.cmd --tiempos
 ```
 
 Con clave, arranca bloqueado y solo atiende «Rayita, clave …». Se guarda con scrypt y sal (nunca en texto plano) y se

@@ -135,6 +135,7 @@ Después:
 ```powershell
 C:\POORZYR\poorzyr.cmd --registrar-voz           # graba tu voz (solo te atiende a ti)
 C:\POORZYR\poorzyr.cmd --crear-clave             # opcional: clave de administración
+C:\POORZYR\poorzyr.cmd --tiempos                 # cuánto tarda cada etapa (mediana y peor caso)
 C:\POORZYR\poorzyr.cmd --comprobar               # revisa micrófono, oído, seguridad y cerebro
 C:\POORZYR\poorzyr.cmd --texto "Rayita, hola"    # prueba guardia y cerebro por escrito
 C:\POORZYR\poorzyr.cmd                           # modo prueba: transcribe sin enviar
@@ -244,7 +245,7 @@ De mayor a menor impacto. ✅ hecha · 🟡 en parte · ⬜ pendiente.
 | 17 | Huella de voz solo al inicio de la conversación | ⬜ |
 | 18 | Interfaz `consola` en PCs justas (~100 MB menos) | 🟡 existe; falta elegirla sola |
 | 19 | Reiniciar el chat cuando el historial crece mucho | 🟡 con Ollama, `turnos_memoria = 2` y 1024 tokens; falta en Orca |
-| 20 | Medir cada etapa y mostrarla con `--tiempos` | ⬜ |
+| 20 | Medir cada etapa y mostrarla con `--tiempos` | ✅ (`tiempos.py`, `registros\tiempos.jsonl`) |
 
 ## 9. Novedades de la 0.4.0
 

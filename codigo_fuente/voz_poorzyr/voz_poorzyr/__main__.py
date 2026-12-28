@@ -11,11 +11,18 @@ from pathlib import Path
 
 import numpy as np
 
-from . import atajo
-from .aplicacion import Aplicacion
+from . import atajo, tiempos
+from .aplicacion import REGISTRO, Aplicacion
 from .config import Config, cargar
 from .entrega import EntregaOrca, ErrorEntrega
 from .segmentador import FRECUENCIA, MUESTRAS_CUADRO
+
+ARCHIVO_TIEMPOS = REGISTRO.parent / "tiempos.jsonl"
+
+
+def _tiempos(config: Config) -> tiempos.Tiempos:
+    """Cada pedido deja una línea «[tiempos] …» en la consola y en registros/tiempos.jsonl."""
+    return tiempos.Tiempos(ARCHIVO_TIEMPOS, config.silencio_fin_s, mostrar=True)
 
 
 def main() -> int:
@@ -28,6 +35,9 @@ def main() -> int:
             from .clave import crear
 
             crear(config.clave_archivo)
+            return 0
+        if opciones.tiempos:
+            print(tiempos.resumen(tiempos.leer(ARCHIVO_TIEMPOS)))
             return 0
         config = _con_nombre_del_bot(config)
         if opciones.registrar_voz:
@@ -59,6 +69,8 @@ def _leer_opciones() -> argparse.Namespace:
     grupo.add_argument("--registrar-voz", action="store_true", help="graba tu voz para que solo te atienda a ti")
     grupo.add_argument("--crear-clave", action="store_true",
                        help="crea (o cambia) la clave de administración; sin ella no ejecuta pedidos")
+    grupo.add_argument("--tiempos", action="store_true",
+                       help="muestra cuánto tarda cada etapa (de los últimos 200 pedidos, en registros/tiempos.jsonl)")
     return lector.parse_args()
 
 
@@ -160,7 +172,8 @@ def _escuchar(config: Config, enviar: bool) -> int:
         voz = voz_salida.ConMicrofonoPausado(voz_salida.crear(config), microfono)
     candado = _crear_candado(config)
     transcriptor = _cargar_oido(config)
-    app = Aplicacion(config, transcriptor, entrega, voz=voz, candado=candado, **_crear_protecciones(config))
+    app = Aplicacion(config, transcriptor, entrega, voz=voz, candado=candado, tiempos=_tiempos(config),
+                     **_crear_protecciones(config))
     vigia = None
     if sys.platform == "win32" and (config.detectar_llamadas or candado is not None):
         from .llamada import Vigia
@@ -238,7 +251,8 @@ def _probar_texto(config: Config, frase: str) -> int:
             return 0.0
 
     protecciones = {k: v for k, v in _crear_protecciones(config).items() if k == "detector"}
-    app = Aplicacion(config, SinOido(), _crear_cerebro(config), voz=voz_salida.crear(config), **protecciones)
+    app = Aplicacion(config, SinOido(), _crear_cerebro(config), voz=voz_salida.crear(config),
+                     tiempos=_tiempos(config), **protecciones)
     app._terminar_frase(frase)
     return 0
 

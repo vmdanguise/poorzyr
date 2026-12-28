@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+import time
 from collections import deque
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import numpy as np
 
@@ -27,6 +28,7 @@ class Trozo:
 @dataclass(frozen=True)
 class FinFrase:
     frase: int
+    momento: float = field(default_factory=time.monotonic, compare=False)  # cuándo se dio por terminada (tiempos.py)
 
 
 class DetectorVoz:

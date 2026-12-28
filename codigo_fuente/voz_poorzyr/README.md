@@ -16,6 +16,7 @@ Abrí una terminal en la carpeta de instalación (`C:\POORZYR`):
 | `.\poorzyr.cmd --texto "Rayita, hola"` | Prueba modos, guardia y cerebro con una frase escrita, sin micrófono |
 | `.\poorzyr.cmd --registrar-voz` | Graba tu voz para que solo te atienda a vos |
 | `.\poorzyr.cmd --crear-clave` | Crea o cambia la clave de administración |
+| `.\poorzyr.cmd --tiempos` | Cuánto tarda cada etapa (mediana y peor de los últimos 200 pedidos) |
 | `--config otro.toml` | Usa otro archivo de configuración (combinable con las demás) |
 
 La primera vez prepara su entorno en `.venv`. Para salir, la ✕ de la ventanita (o `Ctrl+C` en modo consola).

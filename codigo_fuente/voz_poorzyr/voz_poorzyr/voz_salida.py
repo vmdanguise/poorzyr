@@ -128,7 +128,7 @@ class Interrumpible:
     def __init__(self, voz, microfono=None, auriculares: bool = False, preferencias: Path | None = None):
         self._voz, self._microfono, self._preferencias = voz, microfono, preferencias
         self._lock = threading.Lock()
-        self._cola: queue.SimpleQueue[tuple[int, str]] = queue.SimpleQueue()
+        self._cola: queue.SimpleQueue[tuple[int, str, object]] = queue.SimpleQueue()
         self._turno = 0
         self._pendientes = 0
         self.diciendo = ""  # lo que suena ahora: si se oye el nombre ahí, es su propio eco
@@ -153,10 +153,11 @@ class Interrumpible:
             except OSError as error:
                 print(f"[voz] no pude guardar la preferencia de auriculares: {error}", flush=True)
 
-    def decir(self, texto: str) -> None:
+    def decir(self, texto: str, al_empezar=None) -> None:
+        """`al_empezar(sono)`: se llama cuando le toca sonar, o con False si la callaron antes (tiempos.py)."""
         with self._lock:
             self._pendientes += 1
-            self._cola.put((self._turno, texto))
+            self._cola.put((self._turno, texto, al_empezar))
 
     def callar(self) -> None:
         with self._lock:
@@ -166,14 +167,18 @@ class Interrumpible:
 
     def _hablar(self) -> None:
         while True:
-            turno, texto = self._cola.get()
+            turno, texto, al_empezar = self._cola.get()
             pausa = self._microfono is not None and not self.auriculares
             try:
                 if turno == self._turno:
                     self.diciendo = texto
                     if pausa:
                         self._microfono.pausado = True
+                    if al_empezar is not None:
+                        al_empezar(True)
                     self._voz.decir(texto)
+                elif al_empezar is not None:
+                    al_empezar(False)  # la callaron antes de que le tocara: no sonó
             except Exception as error:  # sin voz se sigue escuchando
                 print(f"[voz] no pude hablar: {error}", flush=True)
             finally:

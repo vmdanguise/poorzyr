@@ -12,6 +12,7 @@ import os
 import shutil
 import subprocess
 import threading
+import time
 from pathlib import Path
 
 from .respuesta import FORMATO
@@ -59,6 +60,7 @@ class EntregaOrca:
             titulo = self._titulo_de(sesion)
         self.sesion = sesion
         self.titulo = titulo
+        self.envio_s, self.lecturas = 0.0, 0  # del último pedido (tiempos.py)
 
     def _chat_home(self, bot: str) -> str | None:
         """El chat Home del bot, abierto. None si no hay un bot con ese nombre: entonces se busca un chat por título."""
@@ -118,10 +120,13 @@ class EntregaOrca:
     def entregar(self, texto: str, al_avanzar=None) -> str | None:
         """`al_avanzar(parcial)`: se llama mientras el bot escribe, para decir la síntesis sin esperar el detalle."""
         peticion = parte = None
+        self.envio_s, self.lecturas = 0.0, 0  # para tiempos.py
         if self._espera > 0:  # la respuesta se dirá en voz alta: se pide síntesis hablada + detalle escrito
             texto = f"{texto}\n\n{FORMATO}"
+        empieza = time.monotonic()
         for parte in partir(texto, MAXIMO_CARACTERES):
             peticion = self._enviar(parte)
+        self.envio_s = time.monotonic() - empieza
         if self._espera <= 0 or not peticion:
             return None
         self._peticion = peticion
@@ -142,6 +147,7 @@ class EntregaOrca:
             pausa = min(1.0, pausa * 1.2)  # rápido al principio; las respuestas largas se leen menos seguido
             if not espera.is_alive():
                 break
+            self.lecturas += 1
             try:
                 datos = self._llamar("agent", "read", self.sesion, "--limit", "6")
             except ErrorEntrega:
