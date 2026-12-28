@@ -13,12 +13,10 @@
 8. ~~Docs~~: `README.md`, `codigo_fuente/voz_poorzyr/README.md`, `INFORME_TECNICO_POORZYR.md`, `bot/SOUL.md`, `MEMORIA.md` (privacidad, costos, problemas frecuentes).
 9. ~~Tests~~ (`tests/test_interrumpir.py`, `tests/test_mejoras.py`: 288 pasan); reinstalado en `C:\POORZYR` (borrado `voz_valzyr`); `--comprobar` OK; plugin 0.4.0 validado y con test.
 
-## Falta (lo tiene que hacer el dueño)
-- **Aprobar el plugin 0.4.0** (cambió de carpeta y de versión, Orca pide aprobación):
-  `orca plugin install D:\poorzyr\plugin_orca\poorzyr --approve ap1-4409099386bb316a44ab0fc0862a6b55`
-  (si Orca da otra huella, usar la que imprima).
-- Probar en voz alta: con parlantes (botón gris) que no se corte sola; con auriculares (botón cian) que «para» la corte.
-- Probar una llamada real (Meet/Zoom/Discord): la ventanita debe decir «EN LLAMADA».
+10. ~~Plugin 0.4.0~~ instalado y aprobado desde `D:\poorzyr\plugin_orca\poorzyr`; probado en voz alta por el dueño: anda.
+
+## Falta (opcional, lo hace el dueño)
+- Probar una llamada real (Meet/Zoom/Discord), si no se probó: la ventanita debe decir «EN LLAMADA».
 - Opcional: `poorzyr.cmd --registrar-voz` y `poorzyr.cmd --crear-clave`.
 - En Orca: `orca repo add D:\poorzyr` y ocultar el viejo «valzyr» si sigue en la lista.
 
