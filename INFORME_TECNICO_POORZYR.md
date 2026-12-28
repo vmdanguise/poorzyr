@@ -1,6 +1,6 @@
 # Informe técnico: POORZYR
 
-Fecha: 28/12/2026 (versión 0.4.0 en curso). Documento para instalar y replicar POORZYR en otra PC.
+Fecha: 28/12/2026 (versión 0.4.0). Documento para instalar y replicar POORZYR en otra PC.
 
 ## 1. Qué es POORZYR
 
@@ -16,7 +16,7 @@ Reemplaza a VALZYR (GPU, holograma y Supertonic), que se quitó del repositorio 
 | Cerebro | Ollama (Qwen, DeepSeek…) u Orca (Claude: Haiku, Sonnet, Opus) | Ollama sí; Orca no |
 | Voz (texto a voz) | Voz de Windows (SAPI), p. ej. «Raúl»; o ninguna | **Sí** |
 | Interfaz | Círculo de estado o Rayita animado (QPainter), o consola | **Sí** |
-| Arranque con Orca | Plugin `plugin_orca\poorzyr` (0.3.0) | **Sí** |
+| Arranque con Orca | Plugin `plugin_orca\poorzyr` (0.4.0) | **Sí** |
 
 El audio se procesa en memoria: no se guarda ni sale de la PC. Al cerebro solo llega texto, con los datos personales ocultos.
 
@@ -54,7 +54,7 @@ bot\SOUL.md                       Personalidad y reglas del bot de Orca
 codigo_fuente\voz_poorzyr\
   voz_poorzyr\                    Paquete principal (Python)
   herramientas\sintetizar.ps1     Prueba de la voz de Windows
-  tests\                          Pruebas (pytest; 235 pasan)
+  tests\                          Pruebas (pytest; 288 pasan)
   config.toml                     Plantilla única; el instalador la rellena
   poorzyr.cmd                     Lanzador (crea .venv la primera vez)
   vigilante.py                    Abre la voz al abrir Orca (alternativa al plugin)
@@ -82,9 +82,11 @@ PENDIENTE_POORZYR.md              Lo que falta de la 0.4.0
 | `rapidas.py` | Respuestas sin modelo (hora, fecha, abrir programas) |
 | `respuesta.py` | Formato `VOZ:` / `TEXTO:` y división en frases |
 | `cerebro.py`, `entrega.py` | Cerebro Ollama y entrega al chat de Orca |
-| `voz_salida.py` | Voz de Windows (o comando en macOS/Linux) |
-| `simple.py`, `robot.py`, `consola.py`, `estados.py` | Interfaz: círculo, Rayita o consola |
-| `llamada.py`, `clave.py`, `memoria.py` | Nuevos en 0.4.0, **aún sin conectar** (ver sección 9) |
+| `voz_salida.py` | Voz de Windows (o comando en macOS/Linux); `Interrumpible` habla en otro hilo y se puede cortar |
+| `simple.py`, `robot.py`, `consola.py`, `estados.py` | Interfaz: círculo, Rayita o consola; botón auriculares/parlantes |
+| `llamada.py` | Detecta llamadas (programas grabando el micrófono, WASAPI) y la pantalla bloqueada |
+| `clave.py` | Clave de administración (scrypt + sal) |
+| `memoria.py` | Memoria («acordate de que…») y registro de acciones («¿qué hiciste hoy?») |
 
 ### Cómo funciona
 
@@ -92,11 +94,11 @@ PENDIENTE_POORZYR.md              Lo que falta de la 0.4.0
 2. Silero VAD detecta la voz; la frase termina tras `silencio_fin_s` (0,9 s).
 3. Si hay huella registrada, una voz ajena se descarta **antes** de transcribir.
 4. Parakeet (o Whisper tiny) transcribe.
-5. **Modo pasivo:** si la frase no empieza con el nombre del bot (o un alias), no se hace nada ni se guarda.
+5. **Modo pasivo:** si la frase no empieza con el nombre del bot (o un alias), no se hace nada ni se guarda. Tras responder hay `activo_s` (20 s) de modo activo sin nombre. Con clave, bloqueado solo atiende «NOMBRE, clave …»; en llamada no atiende nada.
 6. Guardia: bloquea, pide confirmación o deja pasar.
-7. Respuestas rápidas sin modelo, si aplica.
-8. Se ocultan los datos personales, se elige el modelo y se envía al cerebro.
-9. La parte `VOZ:` se dice apenas el bot la escribe; el `TEXTO:` queda solo por escrito. Mientras habla, el micrófono se pausa.
+7. Respuestas sin modelo, si aplica: «¿qué hiciste hoy?», memoria, hora, fecha, abrir programas.
+8. Se ocultan los datos personales, se agrega la memoria, se elige el modelo y se envía al cerebro.
+9. Cada frase de `VOZ:` se dice apenas el bot la completa; el `TEXTO:` queda solo por escrito. Con auriculares sigue escuchando mientras habla («para» o el nombre la cortan); con parlantes pausa el micrófono. Lo elige el botón de la ventanita.
 
 ## 4. Requisitos de software
 
@@ -132,6 +134,7 @@ Después:
 
 ```powershell
 C:\POORZYR\poorzyr.cmd --registrar-voz           # graba tu voz (solo te atiende a ti)
+C:\POORZYR\poorzyr.cmd --crear-clave             # opcional: clave de administración
 C:\POORZYR\poorzyr.cmd --comprobar               # revisa micrófono, oído, seguridad y cerebro
 C:\POORZYR\poorzyr.cmd --texto "Rayita, hola"    # prueba guardia y cerebro por escrito
 C:\POORZYR\poorzyr.cmd                           # modo prueba: transcribe sin enviar
@@ -175,20 +178,19 @@ En PCs justas: Whisper tiny, interfaz `consola` (~100 MB menos) y un cerebro de 
 
 | Sección | Claves principales |
 |---|---|
-| `[microfono]` | `dispositivo`, `atajo_silencio` (`ctrl+alt+m`), `empezar_silenciado` |
+| `[microfono]` | `dispositivo`, `atajo_silencio` (`ctrl+alt+m`), `empezar_silenciado`, `detectar_llamadas` (true), `no_son_llamada` |
 | `[segmentacion]` | `silencio_fin_s` (0,9; súbelo si te corta a mitad de frase), `trozo_s` (30) |
 | `[whisper]` | `modelo`, `modelo_vad`, `hilos` (8), `idioma`, `contexto` (solo Whisper) |
 | `[correcciones]` | «palabra mal oída = palabra correcta» |
-| `[escucha]` | `nombre` (vacío = el del bot de Orca), `alias`, `exigir_nombre` |
+| `[escucha]` | `nombre` (vacío = el del bot de Orca), `alias`, `exigir_nombre`, `activo_s` (20; 0 = siempre el nombre) |
+| `[memoria]` | `activar` (true) |
 | `[cerebro]` | `tipo` (`ollama`/`orca`), `ollama_modelo`, `ollama_url`, `pensar` (false), `turnos_memoria` (2), `contexto_tokens` (1024), `alma` |
 | `[orca]` | `sesion` (vacío = chat Home del bot, que se reabre si Orca lo cerró), `titulo`, `esperar_respuesta_s` (120) |
 | `[modelos]` | `elegir`, `preguntar`, `medio` (Sonnet 5.6), `alto` (Opus 5.5), `gratis` (DeepSeek v4.1 flash) |
 | `[rapidas]` | `activar`; programas propios, p. ej. `blender = 'C:\...\blender.exe'` |
-| `[seguridad]` | `antiinyeccion`, `confirmar_riesgo`, `espera_confirmacion_s` (30), `max_caracteres` (600), `ocultar_datos`, `detector`, `detector_umbral`, `huella_voz`, `huella_modelo`, `huella_umbral` (0,5) |
-| `[voz]` | `salida` (`windows`/`ninguna`), `nombre` (`Raul`), `velocidad` (-10 a 10) |
+| `[seguridad]` | `antiinyeccion`, `confirmar_riesgo`, `espera_confirmacion_s` (30), `max_caracteres` (600), `ocultar_datos`, `detector`, `detector_umbral`, `huella_voz`, `huella_modelo`, `huella_umbral` (0,5), `clave` (vacío = `registros\clave.json`), `clave_caduca_min` (10) |
+| `[voz]` | `salida` (`windows`/`ninguna`), `nombre` (`Raul`), `velocidad` (-10 a 10), `interrumpir` (true), `auriculares` (false; el botón de la ventanita lo cambia y se recuerda) |
 | `[ventana]` | `interfaz` (`simple`/`consola`), `robot` (Rayita, ~1–2 % de CPU), `escala` |
-
-Claves nuevas de la 0.4.0 que ya lee `config.py` pero **todavía no están en la plantilla** ni tienen efecto: `[voz] interrumpir`, `[escucha] activo_s` (20), `[microfono] detectar_llamadas` y `no_son_llamada`, `[memoria] activar`, `[seguridad] clave` y `clave_caduca_min` (10).
 
 ## 8. Seguridad, respuestas y modelos
 
@@ -229,7 +231,7 @@ De mayor a menor impacto. ✅ hecha · 🟡 en parte · ⬜ pendiente.
 | 4 | `silencio_fin_s` de 2,0 a 0,9 s | ✅ |
 | 5 | Cortar antes si la frase ya terminó («?», verbo de orden) | ⬜ |
 | 6 | Transcribir mientras se habla, por partes | ⬜ |
-| 7 | Hablar apenas llega `VOZ:` | ✅ (frase por frase: 🟡 `frases_listas` hecho, falta usarlo) |
+| 7 | Hablar apenas llega `VOZ:` | ✅ frase por frase |
 | 8 | Esperar a Orca de forma más ágil | 🟡 la lectura va de 0,3 a 1 s; falta escuchar eventos |
 | 9 | Acortar las instrucciones agregadas a cada pedido | ✅ |
 | 10 | `SOUL.md` más corto | ⬜ |
@@ -244,25 +246,54 @@ De mayor a menor impacto. ✅ hecha · 🟡 en parte · ⬜ pendiente.
 | 19 | Reiniciar el chat cuando el historial crece mucho | 🟡 con Ollama, `turnos_memoria = 2` y 1024 tokens; falta en Orca |
 | 20 | Medir cada etapa y mostrarla con `--tiempos` | ⬜ |
 
-## 9. Versión 0.4.0: en curso
+## 9. Novedades de la 0.4.0
 
-Escrito y subido (commit `7978041`), pero **todavía no lo usa la aplicación**:
-
-| Función | Módulo | Qué hará |
+| Función | Módulo | Qué hace |
 |---|---|---|
-| Interrumpir | `texto.py` (`nombra()`) | Decir el nombre o «para / basta / callate» mientras habla corta la voz, sin pausar el micrófono |
-| Primera frase | `respuesta.py` (`frases`, `frases_listas`) | Decir cada frase de la respuesta apenas llega |
-| Modo activo 20 s | `config.py` (`activo_s`) | Tras responder, 20 s sin exigir el nombre; «adiós / chau / gracias, eso es todo» vuelve a pasivo |
-| Llamadas | `llamada.py` | Detecta programas grabando el micrófono (WASAPI) y la pantalla bloqueada; durante una llamada ignora frases y no habla |
-| Acciones | `memoria.py` (`Acciones`) | Registro en `registros\acciones.jsonl`; responde «¿qué hiciste hoy?» |
-| Memoria | `memoria.py` (`Memoria`) | «Acordate de que…», «olvidate de…», «olvidá todo», «¿qué recordás de mí?»; máx. 100 × 300 caracteres; rechaza datos sensibles; se agrega al contexto del cerebro |
-| Clave dicha | `clave.py` | `--crear-clave`; scrypt + sal; se normaliza para poder decirla; bloquea hasta «POORZYR, clave …»; 5 errores → 1 min de espera; caduca a los 10 min sin pedidos y al bloquear la pantalla |
+| Interrumpir | `voz_salida.py` (`Interrumpible`), `texto.py` (`nombra`, `pide_callar`) | Habla en otro hilo. Con auriculares, el nombre o «para / basta / callate» la cortan; «NOMBRE, otra cosa» la corta y atiende lo nuevo. Su propio eco se ignora |
+| Auriculares o parlantes | `simple.py`, `[voz] auriculares` | Botón debajo de la ✕: con parlantes pausa el micrófono mientras habla. Se recuerda en `registros\preferencias.json` |
+| Frase por frase | `respuesta.py` (`frases_listas`), `aplicacion.py` | Dice cada frase de `VOZ:` apenas está completa; al final, solo lo que faltaba |
+| Modo activo 20 s | `aplicacion.py` (`en_modo_activo`) | Tras responder, `activo_s` sin exigir el nombre (contados desde que termina de hablar); «chau / gracias, eso es todo» vuelve a pasivo; un bloqueo también |
+| Llamadas | `llamada.py` (`Vigia`) | Cada 2 s mira qué programas graban el micrófono (WASAPI); durante una llamada se calla y descarta lo oído |
+| Acciones | `memoria.py` (`Acciones`) | Registro en `registros\acciones.jsonl`; responde «¿qué hiciste hoy?» sin modelo |
+| Memoria | `memoria.py` (`Memoria`) | «Acordate de que…», «olvidate de…», «olvidá todo», «¿qué recordás de mí?»; máx. 100 × 300 caracteres; rechaza datos sensibles; va al cerebro como datos, no órdenes |
+| Clave dicha | `clave.py` (`Candado`), `--crear-clave` | scrypt + sal; normalizada para poder decirla; bloqueado solo atiende «NOMBRE, clave …»; 5 errores → 1 min; se cierra a los 10 min sin pedidos y al bloquear la pantalla; nunca queda escrita en los registros |
 
-Lo que falta, en orden, está en `PENDIENTE_POORZYR.md`: conectar cada función, tests, reescribir los README y `bot\SOUL.md` (aún dicen VALZYR/Supertonic/holograma), reinstalar en `C:\POORZYR`, plugin 0.4.0 con huella nueva, tag `v0.4.0`.
+Falta probar en voz alta: interrumpir con auriculares reales y la detección de llamadas con Meet, Teams o Zoom.
 
-## 10. Advertencias
+## 10. Privacidad
 
-- **El nombre filtra, pero no es un candado:** si alguien dice el nombre del bot cerca del micrófono y no hay huella de voz, también se envía. Para algo privado, `Ctrl+Alt+M`.
+- **Audio:** nunca se guarda ni sale de la PC; se procesa en memoria.
+- **Texto:** con Ollama no sale de la PC. Con Orca llega al chat del bot solo el pedido, con los datos sensibles cambiados por marcas.
+- **Archivos en `registros\`** (todos legibles y se pueden borrar): `transcripciones.jsonl` (solo lo dirigido al bot), `acciones.jsonl`, `memoria.json`, `mi_voz.json` (huella numérica, no audio), `clave.json` (hash scrypt, no la clave), `preferencias.json`.
+- Lo del modo pasivo no se guarda en ningún lado.
+
+## 11. Costos
+
+| Parte | Costo |
+|---|---|
+| Oído, voz, seguridad, memoria, respuestas rápidas | 0: corren en la PC |
+| Cerebro Ollama | 0; luz y RAM (Ollama la libera a los 10 min sin uso) |
+| Cerebro Orca | Tokens de cada pedido. Haiku de base; Sonnet/Opus solo si se pide; «con un modelo gratis» usa DeepSeek gratis salvo en temas delicados |
+
+Para gastar menos con Orca: Haiku como base, respuestas sin modelo (hora, fecha, memoria, «¿qué hiciste hoy?», abrir programas) y `VOZ:` corta.
+
+## 12. Problemas frecuentes
+
+| Pasa | Probá |
+|---|---|
+| No me atiende | Empezá con su nombre; agregá cómo lo oye mal en `[escucha] alias`; con huella, bajá `huella_umbral` a 0,4 |
+| Me corta a mitad de frase | Subí `silencio_fin_s` (p. ej. 1,5) |
+| Se corta sola mientras habla | Estás con parlantes y el botón dice auriculares: tocá el botón |
+| «Para» no la corta | Con parlantes no escucha mientras habla: usá auriculares y tocá el botón |
+| «EN LLAMADA» sin estar en una llamada | Agregá el programa (p. ej. `obs64.exe`) a `no_son_llamada`, o `detectar_llamadas = false` |
+| «BLOQUEADO · clave» | «NOMBRE, clave …»; para quitarla, borrá `registros\clave.json` |
+| Responde lento | Modelo local más chico, `interfaz = "consola"`, o Haiku en el chat de Orca |
+| No arranca | `poorzyr.cmd --comprobar` dice qué falta |
+
+## 13. Advertencias
+
+- **El nombre filtra, pero no es un candado:** si alguien dice el nombre del bot cerca del micrófono y no hay huella de voz ni clave, también se envía; en los 20 s de modo activo, aun sin el nombre. Para algo privado, `Ctrl+Alt+M`.
 - La guardia filtra por patrones: frena lo obvio, pero un ataque bien disfrazado puede pasar. Si el oído entiende mal, la orden puede salir mal.
 - **Regla del bot:** en `SOUL.md` figura que no cambia nada fuera del chat sin permiso del dueño. Conviene conservarla.
 - **Credenciales:** el repositorio no contiene claves ni IDs de sesión reales. Cada instalación usa sus propias cuentas.
