@@ -235,7 +235,7 @@ De mayor a menor impacto. ✅ hecha · 🟡 en parte · ⬜ pendiente.
 | 7 | Hablar apenas llega `VOZ:` | ✅ frase por frase |
 | 8 | Esperar a Orca de forma más ágil | ✅ lee el chat cada 0,15 s (`[orca] lectura_s`) y deja de leer cuando la parte VOZ está completa; la CLI de Orca no ofrece eventos del chat. Hasta oírla: 7,1 → ~5 s |
 | 9 | Acortar las instrucciones agregadas a cada pedido | ✅ |
-| 10 | `SOUL.md` más corto | ⬜ |
+| 10 | `SOUL.md` más corto | ✅ `bot/SOUL.md` de 2,5 KB a 0,9 KB: sin lo que ya manda POORZYR en cada pedido (formato `VOZ:`/`TEXTO:`, marcas, memoria); queda la regla «Never». El de Rayita (`.orca\bots\beetlejuice\SOUL.md`, 0,6 KB) ya era corto y no se tocó |
 | 11 | Respuestas sin IA: hora, fecha, volumen, abrir programas | ✅ (`volumen.py`) |
 | 12 | Caché de respuestas repetidas (~10 min) | ✅ (`cache.py`, `[rapidas] repetidas_min`): solo preguntas, nunca órdenes ni lo del momento; solo en RAM; «de nuevo» repregunta |
 | 13 | Dejar abierto el motor de voz de Windows | ⬜ |
