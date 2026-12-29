@@ -109,9 +109,9 @@ Con Orca, cada pedido pide al bot el formato `VOZ:` (síntesis de 4–5 renglone
 mientras el bot sigue escribiendo; al final solo se dice lo que faltaba. El chat se mira cada 0,15 s
 (`[orca] lectura_s`) hasta que la parte VOZ está completa.
 
-**Mientras piensa (`relleno.py`, `[voz] relleno`):** si al segundo no hay respuesta dice algo corto («A ver…»,
-«Dejame pensar», «Entiendo lo que planteás»), y a los 8 s otra («Ya casi lo tengo»). Nunca va encima de la
-respuesta, no repite seguido y «para» también la corta. Las frases se cambian con `relleno_frases` y `relleno_tardando`.
+**Mientras piensa (`relleno.py`, `[voz] relleno`):** si al segundo no hay respuesta hace un ruido («Eeeeeee…»,
+«Aaaaaah…», «Mmmmmmm…»), y a los 8 s otro más largo («Aaa… aa… aaaaaaah…»). Solo ruidos, nunca palabras ni frases. Nunca va encima de la
+respuesta, no repite seguido y «para» también lo corta. Se cambian con `relleno_frases` y `relleno_tardando`.
 Necesita `[voz] interrumpir = true`.
 
 **Tiempos (`--tiempos`):** cada pedido deja una línea `[tiempos]` y queda en `registros\tiempos.jsonl` (sin el texto).

@@ -88,8 +88,8 @@ class Config:
     # o tras estos minutos sin pedidos (0 = solo al bloquear la pantalla).
     clave_archivo: Path = RAIZ / "registros" / "clave.json"
     clave_caduca_min: float = 10.0
-    # Relleno mientras el bot piensa («a ver…», «dejame pensar»): a los `relleno_s` sin respuesta, y otra
-    # («ya casi…») a los `relleno_tarde_s`. Listas vacías = las de relleno.py.
+    # Ruiditos mientras el bot piensa («mmm…», «ajá…»): a los `relleno_s` sin respuesta, y otro más largo
+    # («mmmmm…») a los `relleno_tarde_s`. Listas vacías = las de relleno.py.
     # Mejora 12: la misma pregunta dentro de estos minutos se responde sin el modelo (0 = nunca). Solo en RAM.
     cache_min: float = 10.0
     # «¿Dónde está…?» / «mirá mi pantalla»: el bot ve una captura y se señala el lugar (pantalla.py). Solo con Orca.

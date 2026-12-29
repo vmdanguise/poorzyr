@@ -21,6 +21,15 @@ def _esperar(condicion, segundos=2.0):
     return condicion()
 
 
+def test_solo_onomatopeyas_nunca_frases():
+    """El dueño no quiere frases ni palabras: solo ruidos estirados («eeeee», «aaaah», «mmmmm»)."""
+    import re
+
+    for ruido in FRASES + TARDANDO:
+        palabras = re.findall(r"\w+", ruido.lower())
+        assert palabras and all(re.fullmatch(r"(?:e+|a+h?|m+)", p) for p in palabras), ruido
+
+
 def test_si_tarda_dice_una_y_despues_otra_de_ya_casi():
     dichas = []
     relleno = Relleno(dichas.append, primero_s=0.05, segundo_s=0.15)

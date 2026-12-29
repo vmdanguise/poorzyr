@@ -1,8 +1,9 @@
-"""Mejora 21: frases de relleno mientras el bot piensa («a ver…», «dejame pensar»), para que la espera no sea muda.
+"""Mejora 21: ruidos mientras el bot piensa («eeeee…», «aaaah…», «mmmmm…»), para que la espera no sea muda.
 
+Solo ruidos, nunca palabras ni frases: una frase («buena pregunta») a veces no tiene sentido con el pedido.
 Solo cuando el pedido va al cerebro y la respuesta se dice aquí. Si a los `primero_s` todavía no sonó nada
-de la respuesta, dice una frase corta; si a los `segundo_s` sigue sin haber nada, una de «ya casi».
-En cuanto llega la primera frase real (o la callan con «para») ya no dice más. Nunca repite las últimas usadas.
+de la respuesta, hace un ruidito; si a los `segundo_s` sigue sin haber nada, otro más largo.
+En cuanto llega la primera frase real (o la callan con «para») ya no dice más. Nunca repite los últimos usados.
 """
 
 from __future__ import annotations
@@ -11,18 +12,8 @@ import random
 import threading
 from collections import deque
 
-FRASES = (
-    "A ver…", "Mmm…", "Ajá…", "Eh… a ver.", "Bueno…", "Dale.", "Okey…", "Sí, sí…",
-    "Dejame pensar.", "Dame un segundito.", "Dame un ratito.", "Un momento…", "Estoy pensando…",
-    "Pará que lo pienso.", "Esperá que lo veo.",
-    "Estoy analizando…", "Lo estoy revisando.", "Dejame ver bien.", "Lo estoy buscando.", "Ya lo estoy mirando.",
-    "Entiendo lo que planteás.", "Buena pregunta.", "Ah, interesante.", "Te entiendo.", "Ya veo por dónde vas.",
-    "Claro…",
-)
-TARDANDO = (
-    "Ya casi lo tengo.", "Un poquito más…", "Esto me lleva un toque más.", "Sigo con eso, ya te digo.",
-    "Ahí va, ya casi.",
-)
+FRASES = ("Eeeeeeeeeeee…", "Mmmmmmm…", "Aaaaaaaaaah…", "Eeeee, ee…", "Aaa, aa…", "Mmmmmmmmm…")
+TARDANDO = ("Eeeeeeeeeeeeeeeee… ee… eeeee…", "Aaa… aa… aaaaaaaaaaah…", "Mmmmmmm… mmmmmmm…", "Eeeee… mmmmmmm…")
 
 
 class Relleno:
