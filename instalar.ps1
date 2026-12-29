@@ -141,10 +141,13 @@ $aliasConocidos = @{
 }
 
 if (-not $Oido) {
+    # Medido: Parakeet ocupa ~1,15 GB de RAM y Whisper tiny ~0,14 GB. En PCs justas se sugiere tiny.
+    $justa = $pc.RamTotal -lt 7 -or $pc.RamLibre -lt 2  # 7, no 8: una PC de 8 GB muestra ~7,8
+    $marca = if ($justa) { @('', ' (recomendado en esta PC: poca RAM)') } else { @(' (recomendado)', '') }
     $i = Elegir 'Oído (voz a texto, en CPU):' @(
-        'Parakeet TDT v3 · ~705 MB · muy preciso en español (1,7% de error), ~0,5 s por frase en un CPU moderno (recomendado)',
-        'Whisper tiny    · ~46 MB  · mínimo en disco y RAM, menos preciso (~14% de error)'
-    ) 1
+        "Parakeet TDT v3 · ~705 MB, ~1,2 GB de RAM · muy preciso en español (1,7% de error), ~0,5 s por frase$($marca[0])",
+        "Whisper tiny    · ~46 MB, ~0,15 GB de RAM · menos preciso (~14% de error)$($marca[1])"
+    ) $(if ($justa) { 2 } else { 1 })
     $Oido = @('parakeet', 'tiny')[$i]
 }
 

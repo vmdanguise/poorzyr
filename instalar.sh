@@ -6,7 +6,7 @@ set -euo pipefail
 
 AQUI="$(cd "$(dirname "$0")" && pwd)"
 FUENTE="$AQUI/codigo_fuente/voz_poorzyr"
-DESTINO="$HOME/POORZYR"; BOT=""; OIDO="parakeet"; INTERFAZ="simple"; HUELLA=1; DETECTOR=0
+DESTINO="$HOME/POORZYR"; BOT=""; OIDO=""; INTERFAZ="simple"; HUELLA=1; DETECTOR=0
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -58,6 +58,18 @@ echo "Copiando el código a $DESTINO"
 mkdir -p "$DESTINO"
 (cd "$FUENTE" && tar --exclude .venv --exclude __pycache__ --exclude .pytest_cache --exclude registros --exclude tests --exclude ./config.toml -cf - .) | (cd "$DESTINO" && tar -xf -)
 
+# Sin --oido: Parakeet (~1,15 GB de RAM), salvo en PCs justas (<7 GB en total o <2 GB libres): Whisper tiny (~0,14 GB).
+if [ -z "$OIDO" ]; then
+  if [ "$SISTEMA" = "Darwin" ]; then
+    TOTAL_MB=$(( $(sysctl -n hw.memsize) / 1048576 ))
+    LIBRE_MB=$(vm_stat | awk '/page size/ {t=$8} /Pages (free|inactive|speculative)/ {gsub("\\.","",$NF); p+=$NF} END {print int(p*t/1048576)}')
+  else
+    TOTAL_MB=$(awk '/^MemTotal/ {print int($2/1024)}' /proc/meminfo)
+    LIBRE_MB=$(awk '/^MemAvailable/ {print int($2/1024)}' /proc/meminfo)
+  fi
+  if [ "${TOTAL_MB:-0}" -lt 7000 ] || [ "${LIBRE_MB:-0}" -lt 2048 ]; then OIDO="tiny"; else OIDO="parakeet"; fi
+  echo "RAM: ${TOTAL_MB:-?} MB en total, ${LIBRE_MB:-?} MB libres -> oído: $OIDO (cambialo con --oido parakeet|tiny)"
+fi
 if [ "$OIDO" = "tiny" ]; then
   RUTA_OIDO=$(bajar whisper-tiny whisper-tiny-Q8_0.gguf "$HF/handy-computer/whisper-tiny-gguf/resolve/6687f30c99641ee265df421e582354adbc8848fc/whisper-tiny-Q8_0.gguf" 325b9c7997cd1eff81ef709d55766565e71be696130cc3a3d444713798706834)
 else
