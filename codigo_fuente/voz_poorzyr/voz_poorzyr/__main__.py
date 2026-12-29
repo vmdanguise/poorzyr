@@ -94,7 +94,8 @@ def _crear_cerebro(config: Config):
             config.ollama_pensar, config.ollama_contexto, nombre=config.nombre,
         )
     return EntregaOrca(config.sesion, config.titulo, config.ejecutable, config.orca_espera_respuesta_s,
-                       config.orca_lectura_s)
+                       config.orca_lectura_s, config.orca_renovar_cada,
+                       config.clave_archivo.parent / "chat_voz.json")
 
 
 def _crear_protecciones(config: Config) -> dict:

@@ -111,6 +111,12 @@ Con Orca, cada pedido pide al bot el formato `VOZ:` (síntesis de 4–5 renglone
 mientras el bot sigue escribiendo; al final solo se dice lo que faltaba. El chat se mira cada 0,15 s
 (`[orca] lectura_s`) hasta que la parte VOZ está completa.
 
+**Chat de voz propio (`[orca] renovar_chat_cada`, 20 por defecto):** un chat largo responde más lento (medido: 7,2 s
+en un Home de más de 100 mensajes, 2,0 s en uno nuevo). Por eso POORZYR habla con el bot en un chat aparte,
+«Rayita (voz)», y cada 20 pedidos pasa a uno nuevo y cierra el anterior (su historial queda en Orca). Decí
+**«Rayita, chat nuevo»** para cambiarlo ya. El chat en uso se guarda en `registros\chat_voz.json`. El Home queda
+para lo que escribís vos; con `renovar_chat_cada = 0` se usa el Home como antes.
+
 **Mientras piensa (`relleno.py`, `[voz] relleno`):** si al segundo no hay respuesta hace un «aah» o un «mmh»
 cortito (medio segundo), y a los 8 s otro. Son grabaciones (`voz_poorzyr\sonidos`), no la voz de Windows, que los
 deletrearía. Nunca palabras ni frases. Nunca va encima de la

@@ -50,7 +50,7 @@ class EntregaOrca:
     """
 
     def __init__(self, sesion: str, titulo: str, ejecutable: str, esperar_respuesta_s: float = 0,
-                 lectura_s: float = 0.15):
+                 lectura_s: float = 0.15, renovar_cada: int = 0, archivo_chat: Path | None = None):
         self._orca = buscar_orca(ejecutable)
         self._espera = esperar_respuesta_s
         self.lectura_s = max(0.05, lectura_s)
@@ -63,6 +63,109 @@ class EntregaOrca:
         self.sesion = sesion
         self.titulo = titulo
         self.envio_s, self.lecturas = 0.0, 0  # del último pedido (tiempos.py)
+        # Mejora 19: un chat largo responde mucho más lento (medido: 7,2 s contra 2,0 s de uno nuevo).
+        # Con `renovar_cada` > 0 se habla en un chat propio «<bot> (voz)», que se cambia por otro cada tantos pedidos.
+        self._renovar_cada = renovar_cada
+        self._archivo_chat = archivo_chat
+        self.pedidos = 0
+        self._renovando = threading.Lock()
+        self._usando = threading.Lock()  # el cambio de chat no ocurre en medio de un pedido
+        if renovar_cada > 0 and archivo_chat is not None:
+            guardado = self._chat_guardado()
+            if guardado:
+                self.sesion, self.pedidos = guardado
+            else:
+                self.renovar()  # el primero se pide desde el Home, una sola vez
+
+    @property
+    def titulo_voz(self) -> str:
+        return f"{self.titulo} (voz)"
+
+    def _chat_guardado(self) -> tuple[str, int] | None:
+        """El chat de voz de la última vez, si sigue abierto."""
+        try:
+            datos = json.loads(self._archivo_chat.read_text(encoding="utf-8"))
+            sesion, pedidos = datos["sesion"], int(datos.get("pedidos", 0))
+        except (OSError, ValueError, KeyError, TypeError):
+            return None
+        return (sesion, pedidos) if sesion.removeprefix("orca_session_id:") in self._chats_abiertos() else None
+
+    def _guardar_chat(self) -> None:
+        if self._archivo_chat is None:
+            return
+        try:
+            self._archivo_chat.parent.mkdir(parents=True, exist_ok=True)
+            self._archivo_chat.write_text(json.dumps({"sesion": self.sesion, "pedidos": self.pedidos}), encoding="utf-8")
+        except OSError:
+            pass
+
+    def _chats(self) -> list[dict]:
+        try:
+            datos = self._llamar("bot", "chats", "--bot", self.titulo)
+        except ErrorEntrega:
+            return []
+        return [c for c in datos.get("result", {}).get("chats", []) if c.get("id")] if datos.get("ok") else []
+
+    def _chats_abiertos(self) -> set[str]:
+        return {c["id"] for c in self._chats()}
+
+    def renovar(self, esperar: bool = False) -> bool:
+        """Empieza un chat nuevo del bot y pasa a usarlo; cierra el anterior (su historial queda en Orca).
+
+        Solo el bot puede abrir un chat suyo (`orca orchestration send --chat new` pide la terminal de quien lo
+        manda), así que se le pide al chat actual. En segundo plano salvo con `esperar`. True si lo empezó.
+        """
+        if not self._renovando.acquire(blocking=False):
+            return False  # ya se está renovando
+        hilo = threading.Thread(target=self._renovar, name="chat-nuevo", daemon=True)
+        hilo.start()
+        if esperar:
+            hilo.join()
+        return True
+
+    def _renovar(self) -> None:
+        try:
+            antes = self._chats_abiertos()
+            pedido = (f"POORZYR: corré exactamente este comando y después respondé solo «listo»: "
+                      f"orca orchestration send --to bot:{self.titulo} --chat new --type handoff "
+                      f"--subject \"{self.titulo_voz}\" --body \"Chat para los pedidos por voz de POORZYR. "
+                      f"Respondé solo listo.\"")
+            peticion = self._enviar(pedido)
+            if peticion:
+                self._llamar("agent", "wait", peticion, "--timeout", "120", espera=150)
+            nuevo = None
+            for _ in range(10):  # Orca puede tardar un momento en mostrar el chat nuevo
+                nuevos = self._chats_abiertos() - antes
+                if nuevos:
+                    nuevo = nuevos.pop()
+                    break
+                time.sleep(2)
+            if nuevo is None:
+                print("[chat] el bot no abrió un chat nuevo: sigo en el de antes", flush=True)
+                return
+            # Su primer turno (el «listo» de bienvenida) tiene que terminar: si no, el pedido siguiente espera (~8 s).
+            for _ in range(30):
+                estado = next((c.get("lastTurn", {}).get("state") for c in self._chats() if c["id"] == nuevo), None)
+                if estado in (None, "settled"):
+                    break
+                time.sleep(1)
+            with self._usando:
+                self.sesion, self.pedidos = f"orca_session_id:{nuevo}", 0
+                self._guardar_chat()
+            print(f"[chat] ahora hablo en un chat nuevo: «{self.titulo_voz}» ({self.sesion})", flush=True)
+            self._cerrar_viejos(nuevo)
+        except ErrorEntrega as error:
+            print(f"[chat] no pude abrir un chat nuevo: {error}", flush=True)
+        finally:
+            self._renovando.release()
+
+    def _cerrar_viejos(self, actual: str) -> None:
+        """Cierra los chats de voz anteriores (su historial queda en Orca). Orca deja abierto el que todavía espera
+        la respuesta del pedido de chat nuevo: se cierra en el próximo cambio. El Home nunca se toca."""
+        viejos = [c["id"] for c in self._chats()
+                  if c["id"] != actual and not c.get("home") and c.get("title") == self.titulo_voz]
+        if viejos:
+            self._llamar("bot", "chats", "close", *viejos, "--bot", self.titulo)
 
     @property
     def responde(self) -> bool:
@@ -117,7 +220,7 @@ class EntregaOrca:
                 raise ErrorEntrega(_mensaje(datos))
             resultado = datos["result"]
         titulos = {lugar.get("title") for lugar in resultado["places"]}
-        if resultado["kind"] != "chat" or titulos != {self.titulo}:
+        if resultado["kind"] != "chat" or titulos not in ({self.titulo}, {self.titulo_voz}):
             raise ErrorEntrega(
                 f"La sesión {self.sesion} no es el chat «{self.titulo}» abierto en Orca "
                 f"(tipo {resultado['kind']}, títulos {sorted(map(str, titulos)) or 'ninguno'})."
@@ -126,6 +229,16 @@ class EntregaOrca:
 
     def entregar(self, texto: str, al_avanzar=None) -> str | None:
         """`al_avanzar(parcial)`: se llama mientras el bot escribe, para decir la síntesis sin esperar el detalle."""
+        with self._usando:
+            respuesta = self._entregar(texto, al_avanzar)
+            self.pedidos += 1
+            if self._renovar_cada > 0:
+                self._guardar_chat()
+        if 0 < self._renovar_cada <= self.pedidos:
+            self.renovar()  # en segundo plano: este pedido ya se respondió
+        return respuesta
+
+    def _entregar(self, texto: str, al_avanzar=None) -> str | None:
         peticion = parte = None
         self.envio_s, self.lecturas = 0.0, 0  # para tiempos.py
         if self._espera > 0:  # la respuesta se dirá en voz alta: se pide síntesis hablada + detalle escrito

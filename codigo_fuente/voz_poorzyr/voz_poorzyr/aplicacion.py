@@ -42,6 +42,8 @@ REGISTRO = RAIZ / "registros" / "transcripciones.jsonl"
 _DESPEDIDA = re.compile(r"^(?:bueno |listo |ok |gracias )*(?:adios|chau|chao|hasta luego|hasta despues|nos vemos"
                         r"|(?:gracias )?eso es todo(?: gracias)?|(?:gracias )?nada mas(?: gracias)?|ya esta gracias"
                         r"|listo gracias|gracias listo)$")
+_CHAT_NUEVO = re.compile(r"^(?:(?:abri|abre|empeza|empezamos|empecemos|arranca|pasa a|quiero|necesito) )?(?:un |una |otro |otra )?"
+                         r"(?:chat|conversacion) (?:nuevo|nueva|de cero)$")
 _CLAVE = re.compile(r"^(?:mi |la )?(?:clave|contrasena):?(?: es)?:? (?P<clave>.+)$")
 _CLAVE_DICHA = re.compile(r"(\b(?:clave|contrase[ñn]a)\b[\s:,]*(?:es\s+)?)\S.*", re.IGNORECASE)
 _TIPOS_ACCION = {"entregado": "enviado", "respondido": "respondido", "error": "error", "prueba": "prueba"}
@@ -450,6 +452,14 @@ class Aplicacion:
     def _responder_sin_modelo(self, texto: str) -> bool:
         """Memoria, «¿qué hiciste hoy?», hora, fecha o abrir un programa conocido: 0 s y sin gastar el modelo."""
         nombre = self._config.nombre
+        if _CHAT_NUEVO.match(limpiar_pedido(texto, nombre)) and hasattr(self._entrega, "renovar"):
+            # Mejora 19: un chat largo responde más lento. El cambio sigue en segundo plano.
+            dicho = "Dale, abro un chat nuevo." if self._entrega.renovar() else "Ya estoy abriendo uno nuevo."
+            self._anunciar(Resultado("respondido", texto, dicho))
+            self._acciones.anotar("respondido", texto, dicho)
+            self._decir(dicho)
+            self._activo_desde = time.monotonic()
+            return True
         with self._crono.etapa("local"):
             tipo, dicho = "respondido", self._acciones.resumen(texto, nombre)
             if dicho is None and self._memoria is not None:

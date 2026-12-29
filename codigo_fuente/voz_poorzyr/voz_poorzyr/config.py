@@ -35,6 +35,7 @@ class Config:
     # Orca: segundos que espera la respuesta del bot para decirla en voz alta (0 = no espera).
     orca_espera_respuesta_s: float = 0.0
     orca_lectura_s: float = 0.15  # cada cuánto se lee el chat mientras el bot escribe
+    orca_renovar_cada: int = 0  # mejora 19: pedidos por chat de voz antes de pasar a uno nuevo (0 = siempre el mismo)
     # Oído, siempre en el procesador; hilos 0 = los que elija el motor.
     hilos: int = 0
     # Cerebro: Orca (Claude en la nube) u Ollama (modelo local, en CPU).
@@ -149,6 +150,7 @@ def cargar(ruta: Path = RAIZ / "config.toml") -> Config:
         alias=tuple(escucha.get("alias", ())),
         orca_espera_respuesta_s=float(orca.get("esperar_respuesta_s", 0)),
         orca_lectura_s=float(orca.get("lectura_s", 0.15)),
+        orca_renovar_cada=max(0, int(orca.get("renovar_chat_cada", 20))),
         hilos=int(whisper.get("hilos", 0)),
         cerebro=_una_de(cerebro.get("tipo", "orca"), CEREBROS, "[cerebro] tipo"),
         ollama_modelo=cerebro.get("ollama_modelo", ""),
