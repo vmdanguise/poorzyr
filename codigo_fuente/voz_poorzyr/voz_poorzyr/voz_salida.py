@@ -16,10 +16,24 @@ import subprocess
 import sys
 import threading
 import time
+import wave
 from pathlib import Path
 
 MAXIMO_CARACTERES = 700
 _SIN_VENTANA = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+# `decir(SONIDO + "aah")` toca sonidos/aah.wav en vez de leerlo (el relleno: la voz de Windows deletrea «aaah»).
+# Empieza con un carácter que no se escribe: el texto del bot nunca puede pedir un sonido.
+SONIDO = "\x00sonido:"
+SONIDOS = Path(__file__).with_name("sonidos")
+
+
+def sonido(texto: str) -> Path | None:
+    """La grabación que pide `texto`, o None si es texto para leer (o el sonido no existe)."""
+    if not texto.startswith(SONIDO):
+        return None
+    nombre = texto[len(SONIDO):]
+    ruta = SONIDOS / f"{nombre}.wav"
+    return ruta if re.fullmatch(r"\w+", nombre) and ruta.is_file() else None
 
 # El texto entra por la entrada estándar, nunca dentro de la orden: así no puede inyectar código de PowerShell.
 _SAPI = (
@@ -74,13 +88,41 @@ class _Proceso:
             if self._proceso is not None and self._proceso.poll() is None:
                 self._proceso.kill()
 
+    def _tocar_comando(self, ruta: Path) -> None:
+        """Mac y Linux: el reproductor que traiga el sistema. Sin ninguno, el ruido no suena (no es grave)."""
+        for programa in ("afplay", "paplay", "aplay"):
+            if shutil.which(programa):
+                self._correr([programa, str(ruta)], "")
+                return
+
 
 class VozWindows(_Proceso):
     def __init__(self, nombre: str = "", velocidad: int = 0):
         super().__init__()
         self._entorno = os.environ | {"VOZ_NOMBRE": nombre, "VOZ_VELOCIDAD": str(max(-10, min(10, velocidad)))}
+        self._cortar = threading.Event()
+
+    def callar(self) -> None:
+        super().callar()
+        self._cortar.set()
+
+    def _tocar(self, ruta: Path) -> None:
+        """Sin PowerShell: suena al instante. En segundo plano y esperando, para que «para» lo corte."""
+        import winsound
+
+        with wave.open(str(ruta)) as archivo:
+            segundos = archivo.getnframes() / archivo.getframerate()
+        self._cortar.clear()
+        winsound.PlaySound(str(ruta), winsound.SND_FILENAME | winsound.SND_ASYNC | winsound.SND_NODEFAULT)
+        if self._cortar.wait(segundos + 0.05):
+            winsound.PlaySound(None, 0)
 
     def decir(self, texto: str) -> None:
+        if (ruta := sonido(texto)) is not None:
+            self._tocar(ruta)
+            return
+        if texto.startswith(SONIDO):
+            return
         texto = para_decir(texto)
         if texto:
             self._correr(["powershell", "-NoProfile", "-NonInteractive", "-Command", _SAPI], texto,
@@ -103,6 +145,11 @@ class VozComando(_Proceso):
             raise RuntimeError("No hay voz del sistema: instala espeak-ng (sudo apt install espeak-ng) o usa [voz] motor = \"ninguna\".")
 
     def decir(self, texto: str) -> None:
+        if (ruta := sonido(texto)) is not None:
+            self._tocar_comando(ruta)
+            return
+        if texto.startswith(SONIDO):
+            return
         texto = para_decir(texto)
         if texto:
             self._correr(self._orden, texto)

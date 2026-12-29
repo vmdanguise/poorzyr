@@ -246,7 +246,7 @@ De mayor a menor impacto. ✅ hecha · 🟡 en parte · ⬜ pendiente.
 | 18 | Interfaz `consola` en PCs justas (~100 MB menos) | 🟡 existe; falta elegirla sola |
 | 19 | Reiniciar el chat cuando el historial crece mucho | 🟡 con Ollama, `turnos_memoria = 2` y 1024 tokens; falta en Orca |
 | 20 | Medir cada etapa y mostrarla con `--tiempos` | ✅ (`tiempos.py`, `registros\tiempos.jsonl`) |
-| 21 | Relleno mientras piensa: no acelera, pero la espera no queda muda | ✅ (`relleno.py`, `[voz] relleno`): solo ruidos («eeeee…», «aaaah…», «mmmmm…»), nunca palabras ni frases; al 1 s sin respuesta y otra a los 8 s; nunca encima de la respuesta |
+| 21 | Relleno mientras piensa: no acelera, pero la espera no queda muda | ✅ (`relleno.py`, `[voz] relleno`): solo un «aah» o «mmh» cortito grabado (`sonidos/*.wav`, la voz de Windows los deletreaba), nunca palabras ni frases; al 1 s sin respuesta y otra a los 8 s; nunca encima de la respuesta |
 
 ## 9. Novedades de la 0.4.0
 

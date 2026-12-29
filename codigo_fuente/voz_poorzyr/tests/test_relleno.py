@@ -22,12 +22,42 @@ def _esperar(condicion, segundos=2.0):
 
 
 def test_solo_onomatopeyas_nunca_frases():
-    """El dueño no quiere frases ni palabras: solo ruidos estirados («eeeee», «aaaah», «mmmmm»)."""
-    import re
+    """El dueño no quiere frases ni palabras: solo grabaciones cortitas («aah», «mmh»); la voz de Windows las deletrea."""
+    import wave
+
+    from voz_poorzyr.voz_salida import sonido
 
     for ruido in FRASES + TARDANDO:
-        palabras = re.findall(r"\w+", ruido.lower())
-        assert palabras and all(re.fullmatch(r"(?:e+|a+h?|m+)", p) for p in palabras), ruido
+        ruta = sonido(ruido)
+        assert ruta is not None, ruido
+        with wave.open(str(ruta)) as archivo:
+            assert archivo.getnframes() / archivo.getframerate() < 0.8  # cortitos
+
+
+def test_el_texto_del_bot_nunca_pide_un_sonido():
+    from voz_poorzyr.voz_salida import SONIDO, sonido
+
+    assert sonido("aah") is None and sonido("sonido:aah") is None
+    assert sonido(SONIDO + "..\\..\\algo") is None and sonido(SONIDO + "no_existe") is None
+
+
+def test_voz_windows_toca_el_sonido_sin_powershell(monkeypatch):
+    from voz_poorzyr import voz_salida
+
+    tocados, leidos = [], []
+    voz = voz_salida.VozWindows()
+    monkeypatch.setattr(voz, "_tocar", tocados.append)
+    monkeypatch.setattr(voz, "_correr", lambda *a, **k: leidos.append(a))
+    voz.decir(FRASES[0])
+    voz.decir(voz_salida.SONIDO + "no_existe")
+    assert [r.name for r in tocados] == ["aah.wav"] and leidos == []
+
+
+def test_config_con_nombre_de_sonido(tmp_path):
+    app, _, _ = _app(tmp_path, CerebroLento(0), relleno_frases=("mmh", "Pensando."))
+    from voz_poorzyr.voz_salida import SONIDO
+
+    assert app._relleno._frases == (SONIDO + "mmh", "Pensando.")
 
 
 def test_si_tarda_dice_una_y_despues_otra_de_ya_casi():

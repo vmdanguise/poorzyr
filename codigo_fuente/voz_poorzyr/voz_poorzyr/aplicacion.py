@@ -33,6 +33,7 @@ from .ofuscador import Ofuscador
 from .respuesta import frases, frases_listas, separar
 from .relleno import FRASES, TARDANDO, Relleno
 from .tiempos import Cronometro, Tiempos
+from .voz_salida import SONIDO, sonido
 from .texto import corregir, desde_nombre, es_invento, nombra, pide_callar, sin_tildes, unir_trozos
 
 REGISTRO = RAIZ / "registros" / "transcripciones.jsonl"
@@ -117,7 +118,7 @@ class Aplicacion:
         # Mejora 21: «a ver…», «dejame pensar» mientras el bot piensa. Solo con la voz en otro hilo (Interrumpible):
         # con una voz que bloquea, el relleno demoraría la respuesta real.
         self._relleno = Relleno(self._decir_relleno, config.relleno_s, config.relleno_tarde_s,
-                                config.relleno_frases or FRASES, config.relleno_tardando or TARDANDO) \
+                                _ruidos(config.relleno_frases) or FRASES, _ruidos(config.relleno_tardando) or TARDANDO) \
             if config.relleno and self._voz_avisa and getattr(entrega, "responde", True) else None
         self._tipo: str | None = None  # el último Resultado del pedido en curso (para los tiempos)
         # Estado que muestra la interfaz.
@@ -587,7 +588,7 @@ class Aplicacion:
         if self._cerrando.is_set() or self.en_llamada:
             return
         crono = self._crono
-        _mostrar(f"[pensando] {frase}")
+        _mostrar(f"[pensando] {frase.removeprefix(SONIDO)}")
         try:
             self._voz.decir(frase, al_empezar=lambda sono=True: sono and crono.hito("relleno"))
         except Exception as error:
@@ -623,6 +624,11 @@ def _cronometro(inicio: float, medidos: list[tuple[str, float, float]]) -> Crono
         if termina > inicio:
             crono.sumar(etapa, termina - max(empieza, inicio))
     return crono
+
+
+def _ruidos(nombres: tuple[str, ...]) -> tuple[str, ...]:
+    """`relleno_frases = ["aah"]`: si hay sonidos/aah.wav se toca esa grabación; si no, se dice el texto."""
+    return tuple(SONIDO + n if sonido(SONIDO + n) else n for n in nombres)
 
 
 def _sin_lo_dicho(todas: list[str], dicho: list[str]) -> list[str]:

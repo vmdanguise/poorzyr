@@ -1,8 +1,10 @@
-"""Mejora 21: ruidos mientras el bot piensa («eeeee…», «aaaah…», «mmmmm…»), para que la espera no sea muda.
+"""Mejora 21: un «aah» o «mmh» cortito mientras el bot piensa, para que la espera no sea muda.
 
 Solo ruidos, nunca palabras ni frases: una frase («buena pregunta») a veces no tiene sentido con el pedido.
+Son grabaciones (sonidos/*.wav, medio segundo): la voz de Windows, si le das «aaah», lo deletrea.
+`SONIDO + nombre` le pide a la voz que toque sonidos/nombre.wav en vez de leer el texto (voz_salida.py).
 Solo cuando el pedido va al cerebro y la respuesta se dice aquí. Si a los `primero_s` todavía no sonó nada
-de la respuesta, hace un ruidito; si a los `segundo_s` sigue sin haber nada, otro más largo.
+de la respuesta, hace un ruidito; si a los `segundo_s` sigue sin haber nada, otro.
 En cuanto llega la primera frase real (o la callan con «para») ya no dice más. Nunca repite los últimos usados.
 """
 
@@ -12,8 +14,10 @@ import random
 import threading
 from collections import deque
 
-FRASES = ("Eeeeeeeeeeee…", "Mmmmmmm…", "Aaaaaaaaaah…", "Eeeee, ee…", "Aaa, aa…", "Mmmmmmmmm…")
-TARDANDO = ("Eeeeeeeeeeeeeeeee… ee… eeeee…", "Aaa… aa… aaaaaaaaaaah…", "Mmmmmmm… mmmmmmm…", "Eeeee… mmmmmmm…")
+from .voz_salida import SONIDO
+
+FRASES = (f"{SONIDO}aah", f"{SONIDO}mmh")
+TARDANDO = FRASES
 
 
 class Relleno:

@@ -85,11 +85,10 @@ nombre = "Raul"                   # parte del nombre de la voz de Windows; si no
 velocidad = 1                     # -10 a 10
 interrumpir = true                # habla frase por frase y se la puede cortar con «{{NOMBRE_VISIBLE}}» o «para» (false = como antes)
 auriculares = false               # con parlantes no escucha mientras habla (se oiría a sí misma); el botón 🎧 de la ventanita lo cambia
-relleno = true                    # mientras el bot piensa hace ruidos: «eeeeee…», «aaaah…», «mmmmm…» (necesita interrumpir = true)
-relleno_s = 1.0                   # segundos sin respuesta antes del ruido (si contesta antes, no dice nada)
-relleno_tarde_s = 8.0             # si sigue sin respuesta, uno más largo: «aaa… aa… aaaaaah…»
-# relleno_frases = ["Eeeeeeeee…", "Mmmmmmm…", "Aaaaaah…"]   # para cambiar los ruidos
-# relleno_tardando = ["Eeeeeeeeeeee… ee… eeeee…", "Aaa… aa… aaaaaaah…"]
+relleno = true                    # mientras el bot piensa hace un «aah» o «mmh» cortito (necesita interrumpir = true)
+relleno_s = 1.0                   # segundos sin respuesta antes del ruido (si contesta antes, no suena nada)
+relleno_tarde_s = 8.0             # si sigue sin respuesta, uno más
+# relleno_frases = ["mmh"]        # nombres de voz_poorzyr\sonidos\*.wav (lo que no sea un sonido se lee en voz alta)
 
 [ventana]
 interfaz = "{{INTERFAZ}}"         # "simple" (círculo de estado) o "consola" (sin ventana)
