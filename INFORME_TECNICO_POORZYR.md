@@ -237,7 +237,7 @@ De mayor a menor impacto. ✅ hecha · 🟡 en parte · ⬜ pendiente.
 | 9 | Acortar las instrucciones agregadas a cada pedido | ✅ |
 | 10 | `SOUL.md` más corto | ⬜ |
 | 11 | Respuestas sin IA: hora, fecha, volumen, abrir programas | ✅ (`volumen.py`) |
-| 12 | Caché de respuestas repetidas (~10 min) | ⬜ |
+| 12 | Caché de respuestas repetidas (~10 min) | ✅ (`cache.py`, `[rapidas] repetidas_min`): solo preguntas, nunca órdenes ni lo del momento; solo en RAM; «de nuevo» repregunta |
 | 13 | Dejar abierto el motor de voz de Windows | ⬜ |
 | 14 | Cargar el oído al arrancar con una transcripción de prueba | ⬜ |
 | 15 | `hilos` según la CPU | 🟡 fijo en 8 en la plantilla |

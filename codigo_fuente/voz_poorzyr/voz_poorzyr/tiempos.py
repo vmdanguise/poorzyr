@@ -23,6 +23,7 @@ ETAPAS = {
     "oido": "oído tras callar",
     "guardia": "guardia",
     "local": "respuesta al instante",
+    "cache": "pregunta repetida (sin modelo)",
     "privacidad": "ocultar datos",
     "envio": "envío a Orca",
     "lecturas": "lecturas del chat",

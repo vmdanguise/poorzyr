@@ -90,6 +90,8 @@ class Config:
     clave_caduca_min: float = 10.0
     # Relleno mientras el bot piensa («a ver…», «dejame pensar»): a los `relleno_s` sin respuesta, y otra
     # («ya casi…») a los `relleno_tarde_s`. Listas vacías = las de relleno.py.
+    # Mejora 12: la misma pregunta dentro de estos minutos se responde sin el modelo (0 = nunca). Solo en RAM.
+    cache_min: float = 10.0
     relleno: bool = True
     relleno_s: float = 1.0
     relleno_tarde_s: float = 8.0
@@ -176,6 +178,7 @@ def cargar(ruta: Path = RAIZ / "config.toml") -> Config:
         memoria=bool(datos.get("memoria", {}).get("activar", True)),
         clave_archivo=_ruta(seguridad["clave"]) if seguridad.get("clave") else RAIZ / "registros" / "clave.json",
         clave_caduca_min=float(seguridad.get("clave_caduca_min", 10)),
+        cache_min=float(datos.get("rapidas", {}).get("repetidas_min", 10)),
         relleno=bool(voz.get("relleno", True)),
         relleno_s=float(voz.get("relleno_s", 1.0)),
         relleno_tarde_s=float(voz.get("relleno_tarde_s", 8.0)),

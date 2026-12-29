@@ -24,7 +24,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import guardia, modelos, rapidas
+from . import cache, guardia, modelos, rapidas
 from .config import RAIZ, Config
 from .entrega import ErrorEntrega
 from .segmentador import MUESTRAS_CUADRO, DetectorVoz, FinFrase, Segmentador, Trozo
@@ -95,6 +95,7 @@ class Aplicacion:
         self._memoria = Memoria(registro.parent / "memoria.json") if config.memoria else None
         self.tiempos = tiempos or Tiempos(registro.parent / "tiempos.jsonl", config.silencio_fin_s)
         self._crono = Cronometro()  # el del pedido en curso
+        self._cache = cache.Cache(config.cache_min)  # solo en RAM
         self._activo_desde: float | None = None  # última respuesta: abre el modo activo sin nombre
         self.llamada = ""  # programas que usan el micrófono (Vigia): mientras haya, no escucha ni habla
         self._ofuscador = Ofuscador() if config.ofuscar else None
@@ -460,20 +461,30 @@ class Aplicacion:
                     if self._memoria is not None and (recuerdos := self._memoria.contexto()):
                         enviado += f" {self._ofuscador.ocultar(recuerdos)[0] if self._ofuscador else recuerdos}"
                 dicho: list[str] = []
-                if self._relleno is not None:
-                    self._relleno.empezar()
-                with self._crono.etapa("cerebro"):
-                    if self._habla_antes:
-                        respuesta = self._entrega.entregar(enviado, al_avanzar=lambda p: self._decir_sintesis(p, dicho))
-                    else:
-                        respuesta = self._entrega.entregar(enviado)
-                for etapa, atributo in (("envio", "envio_s"), ("lecturas", "lecturas")):
-                    if isinstance(valor := getattr(self._entrega, atributo, None), (int, float)):
-                        self._crono.sumar(etapa, valor)
+                # Mejora 12: la misma pregunta (mismo modelo y misma memoria) en los últimos minutos: al instante.
+                contexto = f"{eleccion.modelo if eleccion else ''}|{self._memoria.contexto() if self._memoria else ''}"
+                llave = None if confirmado else cache.clave(texto, self._config.nombre, contexto)
+                respuesta = self._cache.buscar(llave)
+                if respuesta is not None:
+                    marca += " (repetida: sin modelo)"
+                    self._crono.sumar("cache", 0.0)
+                else:
+                    if self._relleno is not None:
+                        self._relleno.empezar()
+                    with self._crono.etapa("cerebro"):
+                        if self._habla_antes:
+                            respuesta = self._entrega.entregar(enviado, al_avanzar=lambda p: self._decir_sintesis(p, dicho))
+                        else:
+                            respuesta = self._entrega.entregar(enviado)
+                    for etapa, atributo in (("envio", "envio_s"), ("lecturas", "lecturas")):
+                        if isinstance(valor := getattr(self._entrega, atributo, None), (int, float)):
+                            self._crono.sumar(etapa, valor)
+                    if self._ofuscador is not None:
+                        respuesta = self._ofuscador.reponer(respuesta)
+                    if respuesta:
+                        self._cache.guardar(llave, respuesta)
                 if respuesta:
                     self._crono.hito("primer_texto")
-                if self._ofuscador is not None:
-                    respuesta = self._ofuscador.reponer(respuesta)
                 if respuesta:
                     partes = separar(respuesta)
                     falta = _sin_lo_dicho(frases(partes.voz), dicho)
