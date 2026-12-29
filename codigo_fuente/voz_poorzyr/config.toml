@@ -17,7 +17,7 @@ trozo_s = 30.0
 # Oído en CPU. Parakeet TDT v3 (~705 MB, muy preciso en español) o Whisper tiny (~46 MB, mínimo, menos preciso).
 modelo = '{{MODELO_OIDO}}'
 modelo_vad = '{{MODELO_VAD}}'
-hilos = 8                         # deja núcleos libres para el resto de la PC
+hilos = 8                         # = núcleos físicos (el instalador lo elige); con todos los hilos va 3 veces más lento
 idioma = "es"
 contexto = "Hola, {{NOMBRE_VISIBLE}}."  # solo lo usa Whisper; Parakeet lo ignora
 

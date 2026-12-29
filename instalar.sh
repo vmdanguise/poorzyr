@@ -103,7 +103,7 @@ esac
 export FUENTE DESTINO RUTA_OIDO RUTA_VAD RUTA_DETECTOR RUTA_HUELLA RUTA_MI_VOZ NOMBRE_VISIBLE ALIAS CEREBRO INTERFAZ BOT
 [ -f "$DESTINO/config.toml" ] && cp -f "$DESTINO/config.toml" "$DESTINO/config.toml.anterior"
 "$PY" - <<'FIN'
-import os, pathlib
+import os, pathlib, sys
 e = os.environ
 orca = e["CEREBRO"] == "orca"
 valores = {
@@ -120,7 +120,27 @@ texto = (pathlib.Path(e["FUENTE"]) / "config.toml").read_text(encoding="utf-8")
 for clave, valor in valores.items():
     texto = texto.replace(clave, valor)
 texto = texto.replace('nombre = "Raul"', 'nombre = ""')  # la voz de Windows no existe aquí: la del sistema en español
-hilos = max(1, min(8, (os.cpu_count() or 4) - 2))  # deja al menos 2 hilos libres para el resto de la PC
+def nucleos_fisicos():
+    """Mac: sysctl. Linux: pares (physical id, core id) distintos de /proc/cpuinfo. Si no se sabe, todos los hilos."""
+    import subprocess
+    try:
+        if sys.platform == "darwin":
+            return int(subprocess.run(["sysctl", "-n", "hw.physicalcpu"], capture_output=True, text=True).stdout)
+        pares, fisico = set(), "0"
+        for linea in open("/proc/cpuinfo", encoding="utf-8"):
+            clave, _, valor = linea.partition(":")
+            if clave.strip() == "physical id":
+                fisico = valor.strip()
+            elif clave.strip() == "core id":
+                pares.add((fisico, valor.strip()))
+        return len(pares) or None
+    except (OSError, ValueError):
+        return None
+
+
+# Núcleos físicos (hasta 8), dejando al menos 2 hilos libres: usar todos los hilos hace el oído 3 veces más lento.
+logicos = os.cpu_count() or 4
+hilos = max(1, min(8, nucleos_fisicos() or logicos, logicos - 2))
 texto = texto.replace("hilos = 8 ", f"hilos = {hilos} ")
 (destino / "config.toml").write_text(texto, encoding="utf-8")
 FIN

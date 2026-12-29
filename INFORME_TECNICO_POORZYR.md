@@ -240,7 +240,7 @@ De mayor a menor impacto. ✅ hecha · 🟡 en parte · ⬜ pendiente.
 | 12 | Caché de respuestas repetidas (~10 min) | ✅ (`cache.py`, `[rapidas] repetidas_min`): solo preguntas, nunca órdenes ni lo del momento; solo en RAM; «de nuevo» repregunta |
 | 13 | Dejar abierto el motor de voz de Windows | ✅ `VozWindows.abrir()`: un PowerShell con SAPI cargado al arrancar, una frase por línea. Cada frase empieza ~0,5 s antes (1,9 → 1,4 s una frase corta). «Para» lo cierra y abre otro en segundo plano; si no anda, vuelve al PowerShell por frase |
 | 14 | Cargar el oído al arrancar con una transcripción de prueba | ✅ ya lo hacía `Transcriptor` (1 s de silencio al cargar); ahora con test. Medido con Parakeet: la primera frase tarda lo mismo que las demás (~0,46 s); precalentar con voz en vez de silencio no mejora nada. Huella (~0,06 s) y VAD (<1 ms) tampoco tienen arranque lento |
-| 15 | `hilos` según la CPU | 🟡 fijo en 8 en la plantilla |
+| 15 | `hilos` según la CPU | ✅ el instalador pone los núcleos físicos (hasta 8, dejando 2 hilos libres). Medido con Parakeet en un Ryzen 7 7730U (8 núcleos, 16 hilos), segundos por frase: 2 → 1,19 · 4 → 0,86 · 6 → ~0,76 · 8 → ~0,74 · 10 → ~0,75 · 16 → 2,39. Más que los núcleos físicos no acelera, y todos los hilos lo hacen 3 veces más lento |
 | 16 | Oído más chico en PCs débiles | 🟡 Whisper tiny en el menú; falta elegirlo solo según la RAM |
 | 17 | Huella de voz solo al inicio de la conversación | ⬜ |
 | 18 | Interfaz `consola` en PCs justas (~100 MB menos) | 🟡 existe; falta elegirla sola |

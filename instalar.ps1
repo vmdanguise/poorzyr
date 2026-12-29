@@ -75,6 +75,7 @@ function Equipo {
     [pscustomobject]@{
         Cpu      = $cpu.Name.Trim()
         Hilos    = [int]$cpu.NumberOfLogicalProcessors
+        Nucleos  = [int]$cpu.NumberOfCores
         RamTotal = [math]::Round($so.TotalVisibleMemorySize / 1MB, 1)
         RamLibre = [math]::Round($so.FreePhysicalMemory / 1MB, 1)
     }
@@ -236,8 +237,10 @@ $valores = @{
     '{{DETECTOR}}' = $rutaDetector; '{{ANTIINYECCION}}' = $(if ($rutaDetector) { 'modelo' } else { 'programatico' }); '{{HUELLA_VOZ}}' = $rutaMiVoz; '{{HUELLA_MODELO}}' = $rutaHuella
 }
 foreach ($k in $valores.Keys) { $plantilla = $plantilla.Replace($k, $valores[$k]) }
-# 8 hilos para el oído, salvo en equipos chicos: siempre deja al menos 2 libres para el resto de la PC.
-$hilos = [math]::Max(1, [math]::Min(8, $pc.Hilos - 2))
+# Hilos del oído = núcleos físicos (hasta 8), dejando al menos 2 hilos libres para el resto de la PC.
+# Medido en un Ryzen 7 de 8 núcleos y 16 hilos: 2 → 1,19 s, 4 → 0,86, 8 → 0,69, 16 → 2,39 s por frase.
+# Pasar de los núcleos físicos no acelera; usar todos los hilos lo hace 3 veces más lento.
+$hilos = [math]::Max(1, [math]::Min([math]::Min(8, [math]::Max(1, $pc.Nucleos)), $pc.Hilos - 2))
 $plantilla = $plantilla -replace '(?m)^hilos = 8 ', "hilos = $hilos "
 $configuracion = Join-Path $Destino 'config.toml'
 if (Test-Path $configuracion) { Copy-Item $configuracion "$configuracion.anterior" -Force }
