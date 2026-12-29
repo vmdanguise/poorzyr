@@ -140,9 +140,10 @@ $aliasConocidos = @{
     'poorzyr'     = @('Poorcir', 'Poor Sir', 'Porcir', 'Poorsir', 'Purcir', 'Porsir')
 }
 
+# PC justa: menos de 7 GB en total (7, no 8: una PC de 8 GB muestra ~7,8) o menos de 2 GB libres.
+$justa = $pc.RamTotal -lt 7 -or $pc.RamLibre -lt 2
 if (-not $Oido) {
     # Medido: Parakeet ocupa ~1,15 GB de RAM y Whisper tiny ~0,14 GB. En PCs justas se sugiere tiny.
-    $justa = $pc.RamTotal -lt 7 -or $pc.RamLibre -lt 2  # 7, no 8: una PC de 8 GB muestra ~7,8
     $marca = if ($justa) { @('', ' (recomendado en esta PC: poca RAM)') } else { @(' (recomendado)', '') }
     $i = Elegir 'Oído (voz a texto, en CPU):' @(
         "Parakeet TDT v3 · ~705 MB, ~1,2 GB de RAM · muy preciso en español (1,7% de error), ~0,5 s por frase$($marca[0])",
@@ -178,10 +179,12 @@ if (-not $Voz) {
 }
 
 if (-not $Interfaz) {
+    # Medido: la ventanita (Qt) ocupa ~38 MB de RAM. En PCs justas se sugiere la consola.
+    $marca = if ($justa) { @('', ' (recomendado en esta PC: poca RAM)') } else { @(' (recomendado)', '') }
     $i = Elegir 'Interfaz:' @(
-        'Simple  · un círculo de color con el estado, siempre visible (~30 MB más por Qt)',
-        'Consola · sin ventana, solo texto en la terminal (lo más liviano)'
-    ) 1
+        "Simple  · un círculo de color con el estado, siempre visible (~40 MB de RAM más)$($marca[0])",
+        "Consola · sin ventana, solo texto en la terminal (lo más liviano)$($marca[1])"
+    ) $(if ($justa) { 2 } else { 1 })
     $Interfaz = @('simple', 'consola')[$i]
 }
 
