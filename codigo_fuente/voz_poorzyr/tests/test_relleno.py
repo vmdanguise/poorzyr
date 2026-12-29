@@ -53,6 +53,60 @@ def test_voz_windows_toca_el_sonido_sin_powershell(monkeypatch):
     assert [r.name for r in tocados] == ["aah.wav"] and leidos == []
 
 
+def test_voz_windows_abierta_dice_varias_frases_con_un_solo_proceso(monkeypatch):
+    """Mejora 13: la voz de Windows queda abierta; cada frase va por una línea y no abre PowerShell de nuevo."""
+    import io
+
+    from voz_poorzyr import voz_salida
+
+    lanzados = []
+
+    class MotorFalso:
+        def __init__(self, orden, **_):
+            lanzados.append(orden)
+            self.dichas, self._respuestas = [], io.BytesIO(b"listo\n")
+            self.stdin = self
+            self.stdout = self
+
+        def write(self, datos):
+            self.dichas.append(datos.decode().strip())
+            self._respuestas = io.BytesIO(b"fin\n")
+
+        def flush(self):
+            pass
+
+        def readline(self):
+            return self._respuestas.readline()
+
+        def poll(self):
+            return None
+
+        def kill(self):
+            pass
+
+    monkeypatch.setattr(voz_salida.subprocess, "Popen", MotorFalso)
+    voz = voz_salida.VozWindows()
+    voz._usar_abierto = True
+    voz.decir("Hola.")
+    voz.decir("Un byte son **ocho** bits.")
+    assert len(lanzados) == 1 and voz._abierto.dichas == ["Hola.", "Un byte son ocho bits."]
+
+
+def test_si_la_voz_abierta_no_arranca_usa_la_de_siempre(monkeypatch):
+    from voz_poorzyr import voz_salida
+
+    def falla(*_a, **_k):
+        raise OSError("sin PowerShell")
+
+    leidos = []
+    monkeypatch.setattr(voz_salida.subprocess, "Popen", falla)
+    voz = voz_salida.VozWindows()
+    voz._usar_abierto = True
+    monkeypatch.setattr(voz, "_correr", lambda orden, texto, **_: leidos.append(texto))
+    voz.decir("Hola.")
+    assert leidos == ["Hola."]
+
+
 def test_config_con_nombre_de_sonido(tmp_path):
     app, _, _ = _app(tmp_path, CerebroLento(0), relleno_frases=("mmh", "Pensando."))
     from voz_poorzyr.voz_salida import SONIDO

@@ -147,7 +147,8 @@ Antes de cambiar pregunta «¿Te parece bien?»: respondé «NOMBRE, sí», «NO
 ## Voz de respuesta e interfaz
 
 - `[voz] salida`: `"windows"`/`"sistema"` (voz ya instalada, 0 MB: SAPI en Windows, `say` en Mac, espeak-ng en Linux;
-  `nombre` elige la voz, p. ej. `"Raul"` o `"Sabina"`) o `"ninguna"`.
+  `nombre` elige la voz, p. ej. `"Raul"` o `"Sabina"`) o `"ninguna"`. En Windows la voz queda cargada desde que
+  arranca POORZYR, así cada frase empieza medio segundo antes.
 - `[ventana] interfaz`: `"simple"` (ventanita flotante con un círculo de color, o con `robot = true` a **Rayita**
   animado) o `"consola"` (sin ventana ni Qt, ~100 MB menos).
 

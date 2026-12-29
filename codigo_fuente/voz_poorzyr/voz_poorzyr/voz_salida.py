@@ -47,6 +47,14 @@ _SAPI = (
     "$s.Rate = [int]$env:VOZ_VELOCIDAD;"
     "$s.Speak([Console]::In.ReadToEnd())"
 )
+# Mejora 13: el mismo motor, abierto siempre. Una frase por línea; responde «fin» al terminar de decirla.
+_SAPI_ABIERTO = (
+    _SAPI.removesuffix("$s.Speak([Console]::In.ReadToEnd())")
+    + "[Console]::Out.WriteLine('listo'); [Console]::Out.Flush();"
+    "while ($null -ne ($l = [Console]::In.ReadLine())) {"
+    " try { $s.Speak($l) } catch { }; [Console]::Out.WriteLine('fin'); [Console]::Out.Flush() }"
+)
+_ESPERA_MAXIMA = 180  # segundos: si la voz se cuelga, se la cierra
 
 
 def para_decir(texto: str) -> str:
@@ -101,10 +109,67 @@ class VozWindows(_Proceso):
         super().__init__()
         self._entorno = os.environ | {"VOZ_NOMBRE": nombre, "VOZ_VELOCIDAD": str(max(-10, min(10, velocidad)))}
         self._cortar = threading.Event()
+        # Mejora 13: motor abierto (sin `abrir()`, cada frase abre PowerShell: ~0,5 s más por frase).
+        self._usar_abierto = False
+        self._abierto: subprocess.Popen | None = None
+        self._abriendo = threading.Lock()
+        self._diciendo_abierto = False
+        self._callados = 0
+
+    def abrir(self) -> None:
+        """Deja la voz de Windows cargada, en segundo plano: la primera frase ya no espera a PowerShell."""
+        self._usar_abierto = True
+        threading.Thread(target=self._motor, name="voz-abrir", daemon=True).start()
+
+    def _motor(self) -> subprocess.Popen | None:
+        with self._abriendo:
+            motor = self._abierto
+            if motor is not None and motor.poll() is None:
+                return motor
+            try:
+                motor = subprocess.Popen(
+                    ["powershell", "-NoProfile", "-NonInteractive", "-Command", _SAPI_ABIERTO], stdin=subprocess.PIPE,
+                    stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=self._entorno, creationflags=_SIN_VENTANA,
+                )
+                if motor.stdout.readline().strip() != b"listo":
+                    motor.kill()
+                    motor = None
+            except OSError:
+                motor = None
+            self._abierto = motor
+            return motor
+
+    def _decir_abierto(self, texto: str) -> bool:
+        """True si lo dijo (o lo callaron); False si el motor abierto no anda: entonces se usa el de siempre."""
+        motor = self._motor()
+        if motor is None:
+            return False
+        callados = self._callados
+        vigia = threading.Timer(_ESPERA_MAXIMA, motor.kill)
+        vigia.daemon = True
+        vigia.start()
+        try:
+            self._diciendo_abierto = True
+            motor.stdin.write(texto.encode("utf-8") + b"\n")  # para_decir ya quitó los saltos de línea
+            motor.stdin.flush()
+            respuesta = motor.stdout.readline()
+        except (OSError, ValueError):
+            respuesta = b""
+        finally:
+            self._diciendo_abierto = False
+            vigia.cancel()
+        if respuesta.strip() == b"fin":
+            return True
+        threading.Thread(target=self._motor, name="voz-abrir", daemon=True).start()  # murió: otro, para la próxima
+        return self._callados != callados
 
     def callar(self) -> None:
         super().callar()
         self._cortar.set()
+        motor = self._abierto
+        if self._diciendo_abierto and motor is not None and motor.poll() is None:
+            self._callados += 1
+            motor.kill()  # Speak no se puede cortar desde afuera: se cierra y _decir_abierto abre otro
 
     def _tocar(self, ruta: Path) -> None:
         """Sin PowerShell: suena al instante. En segundo plano y esperando, para que «para» lo corte."""
@@ -124,9 +189,20 @@ class VozWindows(_Proceso):
         if texto.startswith(SONIDO):
             return
         texto = para_decir(texto)
-        if texto:
-            self._correr(["powershell", "-NoProfile", "-NonInteractive", "-Command", _SAPI], texto,
-                         env=self._entorno, creationflags=_SIN_VENTANA)
+        if not texto or (self._usar_abierto and self._decir_abierto(texto)):
+            return
+        self._correr(["powershell", "-NoProfile", "-NonInteractive", "-Command", _SAPI], texto,
+                     env=self._entorno, creationflags=_SIN_VENTANA)
+
+    def cerrar(self) -> None:
+        self._usar_abierto = False
+        motor = self._abierto
+        if motor is not None and motor.poll() is None:
+            try:
+                motor.stdin.close()  # el bucle de PowerShell termina solo
+                motor.wait(2)
+            except (OSError, subprocess.TimeoutExpired):
+                motor.kill()
 
 
 class VozComando(_Proceso):
@@ -158,7 +234,9 @@ class VozComando(_Proceso):
 def crear(config):
     if config.voz in ("windows", "sistema"):
         if sys.platform == "win32":
-            return VozWindows(config.voz_nombre, config.voz_velocidad)
+            voz = VozWindows(config.voz_nombre, config.voz_velocidad)
+            voz.abrir()
+            return voz
         return VozComando(config.voz_nombre, config.voz_velocidad)
     return SinVoz()
 

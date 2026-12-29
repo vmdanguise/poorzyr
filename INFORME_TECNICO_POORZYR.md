@@ -238,7 +238,7 @@ De mayor a menor impacto. ✅ hecha · 🟡 en parte · ⬜ pendiente.
 | 10 | `SOUL.md` más corto | ✅ `bot/SOUL.md` de 2,5 KB a 0,9 KB: sin lo que ya manda POORZYR en cada pedido (formato `VOZ:`/`TEXTO:`, marcas, memoria); queda la regla «Never». El de Rayita (`.orca\bots\beetlejuice\SOUL.md`, 0,6 KB) ya era corto y no se tocó |
 | 11 | Respuestas sin IA: hora, fecha, volumen, abrir programas | ✅ (`volumen.py`) |
 | 12 | Caché de respuestas repetidas (~10 min) | ✅ (`cache.py`, `[rapidas] repetidas_min`): solo preguntas, nunca órdenes ni lo del momento; solo en RAM; «de nuevo» repregunta |
-| 13 | Dejar abierto el motor de voz de Windows | ⬜ |
+| 13 | Dejar abierto el motor de voz de Windows | ✅ `VozWindows.abrir()`: un PowerShell con SAPI cargado al arrancar, una frase por línea. Cada frase empieza ~0,5 s antes (1,9 → 1,4 s una frase corta). «Para» lo cierra y abre otro en segundo plano; si no anda, vuelve al PowerShell por frase |
 | 14 | Cargar el oído al arrancar con una transcripción de prueba | ⬜ |
 | 15 | `hilos` según la CPU | 🟡 fijo en 8 en la plantilla |
 | 16 | Oído más chico en PCs débiles | 🟡 Whisper tiny en el menú; falta elegirlo solo según la RAM |
