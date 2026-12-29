@@ -24,7 +24,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import cache, guardia, modelos, rapidas
+from . import cache, guardia, modelos, pantalla, rapidas
 from .config import RAIZ, Config
 from .entrega import ErrorEntrega
 from .segmentador import MUESTRAS_CUADRO, DetectorVoz, FinFrase, Segmentador, Trozo
@@ -96,6 +96,12 @@ class Aplicacion:
         self.tiempos = tiempos or Tiempos(registro.parent / "tiempos.jsonl", config.silencio_fin_s)
         self._crono = Cronometro()  # el del pedido en curso
         self._cache = cache.Cache(config.cache_min)  # solo en RAM
+        # «¿Dónde está el botón…?»: el bot ve la pantalla y se le señala el lugar. Solo con Orca (Ollama no lee imágenes).
+        self._pantalla = pantalla.Pantalla(config.pantalla_carpeta or registro.parent / "pantalla",
+                                           config.pantalla_senal_s) \
+            if config.pantalla and getattr(entrega, "responde", False) else None
+        self._captura: pantalla.Captura | None = None
+        self._senalado = False
         self._activo_desde: float | None = None  # última respuesta: abre el modo activo sin nombre
         self.llamada = ""  # programas que usan el micrófono (Vigia): mientras haya, no escucha ni habla
         self._ofuscador = Ofuscador() if config.ofuscar else None
@@ -460,10 +466,19 @@ class Aplicacion:
                         enviado += f" {modelos.instruccion(eleccion)}"
                     if self._memoria is not None and (recuerdos := self._memoria.contexto()):
                         enviado += f" {self._ofuscador.ocultar(recuerdos)[0] if self._ofuscador else recuerdos}"
+                self._captura = None
+                if self._pantalla is not None and pantalla.pide_pantalla(texto):
+                    with self._crono.etapa("pantalla"):
+                        try:
+                            self._captura = self._pantalla.capturar()
+                            enviado += f" {pantalla.instruccion(self._captura)}"
+                            _mostrar(f"[pantalla] el bot ve la captura {self._captura.ancho}x{self._captura.alto}")
+                        except Exception as error:  # sin captura el pedido sigue igual
+                            _mostrar(f"[pantalla] no pude capturarla: {error}")
                 dicho: list[str] = []
                 # Mejora 12: la misma pregunta (mismo modelo y misma memoria) en los últimos minutos: al instante.
                 contexto = f"{eleccion.modelo if eleccion else ''}|{self._memoria.contexto() if self._memoria else ''}"
-                llave = None if confirmado else cache.clave(texto, self._config.nombre, contexto)
+                llave = None if confirmado or self._captura else cache.clave(texto, self._config.nombre, contexto)
                 respuesta = self._cache.buscar(llave)
                 if respuesta is not None:
                     marca += " (repetida: sin modelo)"
@@ -485,6 +500,10 @@ class Aplicacion:
                         self._cache.guardar(llave, respuesta)
                 if respuesta:
                     self._crono.hito("primer_texto")
+                if respuesta and self._captura is not None:
+                    respuesta, senales = pantalla.extraer(respuesta, self._captura)
+                    if not self._senalado:
+                        self._senalar(senales)
                 if respuesta:
                     partes = separar(respuesta)
                     falta = _sin_lo_dicho(frases(partes.voz), dicho)
@@ -497,6 +516,9 @@ class Aplicacion:
                 self.respondiendo = False
                 if self._relleno is not None:
                     self._relleno.parar()
+                if self._captura is not None:
+                    self._pantalla.borrar()  # el bot ya la leyó: no queda guardada
+                    self._captura, self._senalado = None, False
         escrito = partes.escrito if respuesta else ""
         self._anunciar(Resultado(tipo, texto, resultado, escrito=escrito))
         self._registrar(texto, resultado if tipo != "respondido" else f"respondido{marca}", respuesta)
@@ -513,6 +535,11 @@ class Aplicacion:
         self._crono.hito("primer_texto")
         if self._ofuscador is not None:
             parcial = self._ofuscador.reponer(parcial)
+        if self._captura is not None:
+            # Ya empezó «VOZ:»: la línea «SEÑALAR» está completa y se señala mientras se dice la respuesta.
+            if not self._senalado and re.search(r"\bVOZ\s*:", parcial):
+                self._senalar(pantalla.extraer(parcial, self._captura)[1])
+            parcial = pantalla.sin_senal(parcial)
         nuevas = frases_listas(parcial)[len(dicho):]
         if not nuevas:
             return
@@ -521,6 +548,16 @@ class Aplicacion:
         dicho.extend(nuevas)
         self.ultimo = Resultado("respondido", "", " ".join(dicho))
         self._decir(" ".join(nuevas))
+
+    def _senalar(self, senales: list) -> None:
+        self._senalado = True
+        if not senales or self._pantalla is None:
+            return
+        _mostrar("[pantalla] señalo: " + ", ".join(f"{s.texto or 'acá'} ({s.x},{s.y})" for s in senales))
+        try:
+            self._pantalla.senalar(senales)
+        except Exception as error:
+            _mostrar(f"[pantalla] no pude señalar: {error}")
 
     def _ignorar(self, texto: str) -> None:
         """Modo pasivo: no iba para el bot. Se ve en pantalla, pero no se envía, no se guarda ni se responde."""

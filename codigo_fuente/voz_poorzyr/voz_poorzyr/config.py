@@ -92,6 +92,10 @@ class Config:
     # («ya casi…») a los `relleno_tarde_s`. Listas vacías = las de relleno.py.
     # Mejora 12: la misma pregunta dentro de estos minutos se responde sin el modelo (0 = nunca). Solo en RAM.
     cache_min: float = 10.0
+    # «¿Dónde está…?» / «mirá mi pantalla»: el bot ve una captura y se señala el lugar (pantalla.py). Solo con Orca.
+    pantalla: bool = True
+    pantalla_senal_s: float = 8.0
+    pantalla_carpeta: Path | None = None  # dónde se guarda la captura un momento (vacío = registros/pantalla)
     relleno: bool = True
     relleno_s: float = 1.0
     relleno_tarde_s: float = 8.0
@@ -179,6 +183,9 @@ def cargar(ruta: Path = RAIZ / "config.toml") -> Config:
         clave_archivo=_ruta(seguridad["clave"]) if seguridad.get("clave") else RAIZ / "registros" / "clave.json",
         clave_caduca_min=float(seguridad.get("clave_caduca_min", 10)),
         cache_min=float(datos.get("rapidas", {}).get("repetidas_min", 10)),
+        pantalla=bool(datos.get("pantalla", {}).get("activar", True)),
+        pantalla_senal_s=float(datos.get("pantalla", {}).get("senal_s", 8)),
+        pantalla_carpeta=_ruta(datos["pantalla"]["carpeta"]) if datos.get("pantalla", {}).get("carpeta") else None,
         relleno=bool(voz.get("relleno", True)),
         relleno_s=float(voz.get("relleno_s", 1.0)),
         relleno_tarde_s=float(voz.get("relleno_tarde_s", 8.0)),

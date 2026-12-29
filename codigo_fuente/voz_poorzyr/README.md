@@ -120,6 +120,13 @@ Necesita `[voz] interrumpir = true`.
 (también bloc de notas, explorador, paint, terminal, configuración). Más programas: `blender = 'C:\...\blender.exe'`.
 Volumen de la PC (`volumen.py`): «subí / bajá el volumen» (±10; «un poco» ±5, «bastante» ±20), «volumen al 30»,
 «volumen a la mitad», «volumen al máximo», «silenciá el sonido», «activá el sonido», «¿cuánto está el volumen?».
+La misma pregunta dentro de 10 minutos se responde igual, sin el modelo (`[rapidas] repetidas_min`; solo preguntas,
+nunca órdenes ni cosas del momento; «de nuevo» la vuelve a preguntar).
+
+**Ve tu pantalla y te señala (`pantalla.py`, `[pantalla]`, solo Orca):** «¿qué ves en mi pantalla?», «¿dónde está
+el botón de guardar?», «señalame dónde hago clic». Solo cuando el pedido nombra la pantalla, saca una captura de la
+pantalla principal, el bot la mira y, si hay que señalar algo, aparece un círculo rosa que late encima de ese lugar
+durante 8 s (`senal_s`). Los clics lo atraviesan. Atención: la captura va al modelo en la nube; se borra al responder.
 
 ## Modelo según el énfasis (`[modelos]`, solo Orca)
 

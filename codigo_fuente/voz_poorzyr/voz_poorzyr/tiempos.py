@@ -24,6 +24,7 @@ ETAPAS = {
     "guardia": "guardia",
     "local": "respuesta al instante",
     "cache": "pregunta repetida (sin modelo)",
+    "pantalla": "captura de pantalla",
     "privacidad": "ocultar datos",
     "envio": "envío a Orca",
     "lecturas": "lecturas del chat",

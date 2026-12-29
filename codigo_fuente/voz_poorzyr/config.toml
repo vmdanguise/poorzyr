@@ -57,6 +57,11 @@ gratis = "opencode/deepseek-v4.1-flash-free"   # nunca se usa si el tema es deli
 [rapidas]                         # al instante y sin modelo: hora, fecha, volumen y abrir programas
 activar = true
 repetidas_min = 10                # la misma pregunta en estos minutos: la misma respuesta, sin modelo (0 = no; «de nuevo» la repregunta)
+
+[pantalla]                        # «¿dónde está el botón de guardar?», «mirá mi pantalla»: el bot la ve y te señala el lugar
+activar = true                    # solo con Orca y solo si el pedido nombra la pantalla; la captura va al modelo y se borra al responder
+senal_s = 8                       # segundos que queda el círculo encima de la pantalla
+# carpeta = ''                    # dónde se guarda la captura mientras el bot la lee (vacío = registros\pantalla)
 # blender = 'C:\Program Files\Blender Foundation\Blender 4.5\blender.exe'   # «abrí blender»
 
 [seguridad]
