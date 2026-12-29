@@ -90,6 +90,29 @@ def pide_callar(texto: str, nombre: str, alias: tuple[str, ...] = ()) -> bool:
     return any(p in _CALLAR for p in palabras) and all(p in _CALLAR or p in _RELLENO for p in palabras)
 
 
+# Palabras con que una frase no termina: si lo último que se oyó es una de estas, seguís hablando.
+_SIGUE = set("y e o u ni que de del a al en con sin para por pero como cuando donde porque si entonces "
+             "un una unos unas el la los las lo le les mi mis tu tus su sus este esta ese esa eh em mm "
+             "tipo osea mas menos muy".split())
+
+
+def parece_terminada(texto: str, nombre: str, alias: tuple[str, ...] = ()) -> bool:
+    """Mejora 5: ¿la frase ya se ve completa? Así se corta sin esperar todo `silencio_fin_s`.
+
+    Sí: «Rayita, ¿qué es un byte?», «Rayita, abrí Blender.», «para». No: «Rayita.», «Rayita, abrí el…»,
+    «Rayita, creá una carpeta y», «Rayita, abrí Blender,» (coma o puntos suspensivos: sigue).
+    """
+    limpio = texto.rstrip()
+    if pide_callar(limpio, nombre, alias):
+        return True
+    if not re.search(r"[^.][.?!]$", limpio) or limpio.endswith("…"):
+        return False
+    nombrado = desde_nombre(limpio, nombre, alias)
+    resto = nombrado[nombrado.find(nombre) + len(nombre):] if nombrado else limpio
+    palabras = [sin_tildes(p) for p in re.findall(r"\w+", resto)]
+    return len(palabras) >= 2 and palabras[-1] not in _SIGUE
+
+
 def _fin_del_nombre(palabras: list[re.Match], i: int, buscados: list[str]) -> int | None:
     """Si el nombre empieza en la palabra `i` (solo, o partido en hasta 3 palabras: «Val Sir»), dónde termina."""
     for cuantas in (1, 2, 3):

@@ -25,6 +25,8 @@ La primera vez prepara su entorno en `.venv`. Para salir, la ✕ de la ventanita
   pero ni se envía ni se guarda. Se aceptan formas mal oídas (`alias`). Para atender todo: `exigir_nombre = false`.
 - **Silenciar o activar el micrófono:** `Ctrl+Alt+M` desde cualquier programa, o clic en el círculo/robot.
 - **Fin de frase:** los segundos sin voz de `silencio_fin_s`. Si silenciás a media frase, lo ya dicho se envía igual.
+  Al medio segundo de callar (`corte_rapido_s`) ya transcribe lo dicho: si la frase se ve terminada («Rayita, ¿qué es
+  un byte?», «Rayita, abrí Blender.») la atiende sin esperar más; si termina en «y», «de», coma, etc., espera.
 - **Si hablás sin parar:** transcribe cada ~30 s, corta en una pausa y lo une todo en un solo pedido.
 
 ## Modos de escucha

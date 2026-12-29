@@ -27,14 +27,15 @@ import numpy as np
 from . import cache, guardia, modelos, pantalla, rapidas
 from .config import RAIZ, Config
 from .entrega import ErrorEntrega
-from .segmentador import MUESTRAS_CUADRO, DetectorVoz, FinFrase, Segmentador, Trozo
+from .segmentador import MUESTRAS_CUADRO, DetectorVoz, FinFrase, Pausa, Segmentador, Trozo
 from .memoria import Acciones, Memoria, limpiar_pedido
 from .ofuscador import Ofuscador
 from .respuesta import frases, frases_listas, separar
 from .relleno import FRASES, TARDANDO, Relleno
 from .tiempos import Cronometro, Tiempos
 from .voz_salida import SONIDO, sonido
-from .texto import corregir, desde_nombre, es_invento, nombra, pide_callar, sin_tildes, unir_trozos
+from .texto import (corregir, desde_nombre, es_invento, nombra, parece_terminada, pide_callar, sin_tildes,
+                    unir_trozos)
 
 REGISTRO = RAIZ / "registros" / "transcripciones.jsonl"
 _DESPEDIDA = re.compile(r"^(?:bueno |listo |ok |gracias )*(?:adios|chau|chao|hasta luego|hasta despues|nos vemos"
@@ -107,8 +108,9 @@ class Aplicacion:
         self.llamada = ""  # programas que usan el micrófono (Vigia): mientras haya, no escucha ni habla
         self._ofuscador = Ofuscador() if config.ofuscar else None
         self._detector = DetectorVoz()
-        self._segmentador = Segmentador(config.silencio_fin_s, config.trozo_s)
-        self._eventos: queue.SimpleQueue[Trozo | FinFrase | None] = queue.SimpleQueue()
+        self._segmentador = Segmentador(config.silencio_fin_s, config.trozo_s, corte_rapido_s=config.corte_rapido_s)
+        self._segmentando = threading.Lock()  # el hilo del oído también lo toca (corte rápido)
+        self._eventos: queue.SimpleQueue[Trozo | Pausa | FinFrase | None] = queue.SimpleQueue()
         self._cerrando = threading.Event()
         self._pendiente: _Pendiente | None = None
         self._pregunta_modelo: _PreguntaModelo | None = None
@@ -213,9 +215,13 @@ class Aplicacion:
             for cuadro in cuadros:
                 self.cuadro = cuadro
                 voz = self._detector.hay_voz(self._transcriptor.probabilidad_voz(cuadro))
-                for evento in self._segmentador.procesar(cuadro, voz):
+                with self._segmentando:
+                    eventos = self._segmentador.procesar(cuadro, voz)
+                for evento in eventos:
                     self._eventos.put(evento)
-            for evento in self._segmentador.cerrar():
+            with self._segmentando:
+                eventos = self._segmentador.cerrar()
+            for evento in eventos:
                 self._eventos.put(evento)
         finally:
             self._eventos.put(None)
@@ -223,36 +229,71 @@ class Aplicacion:
 
     def _transcribir(self) -> None:
         trozos: list[str] = []
-        audios: list[np.ndarray] = []
+        dueno: bool | None = None  # la huella se mira una vez por frase
         medidos: list[tuple[str, float, float]] = []  # (etapa, empieza, termina): el reloj arranca en el FinFrase
+        adelantado: tuple[tuple, str] | None = None  # ((frase, marca), texto) de la última Pausa
         while (evento := self._eventos.get()) is not None:
             self.ocupado = True
-            if isinstance(evento, Trozo):
-                if self._verificador is not None and not audios:
-                    empieza = time.monotonic()
-                    dueno = self._es_el_dueno(evento.audio)
-                    medidos.append(("huella", empieza, time.monotonic()))
-                else:
-                    dueno = True
+            if isinstance(evento, (Trozo, Pausa)):
+                if dueno is None:
+                    dueno = self._dueno(evento.audio, medidos)
                 if not dueno:
-                    audios.append(evento.audio)  # frase de otra voz: se descarta sin transcribirla (ahorra CPU)
-                    trozos.append(OTRA_VOZ)
+                    if isinstance(evento, Trozo):  # otra voz: se descarta sin transcribirla (ahorra CPU)
+                        trozos = [OTRA_VOZ]
                 elif trozos[:1] != [OTRA_VOZ]:
-                    audios.append(evento.audio)
-                    empieza = time.monotonic()
-                    texto = self._transcribir_trozo(evento, previo=trozos[-1] if trozos else "")
-                    medidos.append(("oido", empieza, time.monotonic()))
-                    if not es_invento(texto):
-                        trozos.append(texto)
-                        _mostrar(f"… {texto}")
+                    clave = (evento.frase, evento.marca)
+                    if isinstance(evento, Trozo) and adelantado and adelantado[0] == clave:
+                        texto = adelantado[1]  # el mismo audio que la Pausa: ya está transcripto
+                    else:
+                        empieza = time.monotonic()
+                        texto = self._transcribir_trozo(evento, previo=trozos[-1] if trozos else "")
+                        medidos.append(("oido", empieza, time.monotonic()))
+                    adelantado = (clave, texto) if isinstance(evento, Pausa) else None
+                    if isinstance(evento, Trozo):
+                        if not es_invento(texto):
+                            trozos.append(texto)
+                            _mostrar(f"… {texto}")
+                    elif self._cortar_si_termino(evento, trozos + ([] if es_invento(texto) else [texto]), medidos):
+                        trozos, dueno, medidos, adelantado = [], None, [], None
             else:
                 if trozos[:1] == [OTRA_VOZ]:
                     self._anunciar(Resultado("ignorado", "(otra voz)", "no es la voz registrada: ignorado sin transcribir"))
                 elif trozos:
                     crono = _cronometro(evento.momento, medidos)
                     self._terminar_frase(corregir(unir_trozos(trozos), self._config.correcciones), crono)
-                trozos, audios, medidos = [], [], []
+                trozos, dueno, medidos, adelantado = [], None, [], None
             self.ocupado = False
+
+    def _dueno(self, audio: np.ndarray, medidos: list) -> bool:
+        if self._verificador is None:
+            return True
+        empieza = time.monotonic()
+        try:
+            return self._es_el_dueno(audio)
+        finally:
+            medidos.append(("huella", empieza, time.monotonic()))
+
+    def _cortar_si_termino(self, pausa: Pausa, trozos: list[str], medidos: list) -> bool:
+        """Mejora 5: callaste un momento y la frase ya se ve completa («Rayita, ¿qué es un byte?»): se atiende
+        sin esperar todo `silencio_fin_s`. Si volviste a hablar mientras se transcribía, no se corta."""
+        if not trozos:
+            return False
+        texto = corregir(unir_trozos(trozos), self._config.correcciones)
+        nombre, alias = self._config.nombre, self._config.alias
+        if not parece_terminada(texto, nombre, alias):
+            return False
+        # En modo pasivo, sin el nombre todavía puede venir «…Rayita, abrí Houdini»: se espera.
+        if self._config.exigir_nombre and desde_nombre(texto, nombre, alias) is None \
+                and not self.en_modo_activo and not (self.hablando and pide_callar(texto, nombre, alias)):
+            return False
+        with self._segmentando:
+            if not self._segmentador.cortar(pausa.frase, pausa.marca):
+                return False
+        _mostrar(f"… {trozos[-1]}")
+        crono = _cronometro(pausa.momento, medidos)
+        crono.silencio = self._config.corte_rapido_s
+        self._terminar_frase(texto, crono)
+        return True
 
     def _es_el_dueno(self, audio: np.ndarray) -> bool:
         try:

@@ -180,7 +180,7 @@ En PCs justas: Whisper tiny, interfaz `consola` (~100 MB menos) y un cerebro de 
 | Sección | Claves principales |
 |---|---|
 | `[microfono]` | `dispositivo`, `atajo_silencio` (`ctrl+alt+m`), `empezar_silenciado`, `detectar_llamadas` (true), `no_son_llamada` |
-| `[segmentacion]` | `silencio_fin_s` (0,9; súbelo si te corta a mitad de frase), `trozo_s` (30) |
+| `[segmentacion]` | `silencio_fin_s` (0,9; súbelo si te corta a mitad de frase), `corte_rapido_s` (0,5; 0 = nunca), `trozo_s` (30) |
 | `[whisper]` | `modelo`, `modelo_vad`, `hilos` (8), `idioma`, `contexto` (solo Whisper) |
 | `[correcciones]` | «palabra mal oída = palabra correcta» |
 | `[escucha]` | `nombre` (vacío = el del bot de Orca), `alias`, `exigir_nombre`, `activo_s` (20; 0 = siempre el nombre) |
@@ -230,7 +230,7 @@ De mayor a menor impacto. ✅ hecha · 🟡 en parte · ⬜ pendiente.
 | 2 | Opus solo cuando se pide | ✅ |
 | 3 | Detector apagado por defecto (~0,8 s y ~1 GB por pedido) | ✅ |
 | 4 | `silencio_fin_s` de 2,0 a 0,9 s | ✅ |
-| 5 | Cortar antes si la frase ya terminó («?», verbo de orden) | ⬜ |
+| 5 | Cortar antes si la frase ya terminó: a los 0,5 s de silencio se transcribe; si termina en «?»/«.» y no en «y», «de», coma…, se atiende (`texto.parece_terminada`). Si no, el texto se reusa al cerrar. Con Parakeet, desde que callás hasta atenderla: ~0,8 s (antes ~1,25 s); a medias, ~1,0 s (antes ~1,25) | ✅ |
 | 6 | Transcribir mientras se habla, por partes | ⬜ |
 | 7 | Hablar apenas llega `VOZ:` | ✅ frase por frase |
 | 8 | Esperar a Orca de forma más ágil | ✅ lee el chat cada 0,15 s (`[orca] lectura_s`) y deja de leer cuando la parte VOZ está completa; la CLI de Orca no ofrece eventos del chat. Hasta oírla: 7,1 → ~5 s |

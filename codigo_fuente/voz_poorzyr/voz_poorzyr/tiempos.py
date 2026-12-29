@@ -41,8 +41,9 @@ HITOS = {
 class Cronometro:
     """Los tiempos de un pedido. `inicio` es time.monotonic() del fin de la frase."""
 
-    def __init__(self, inicio: float | None = None):
+    def __init__(self, inicio: float | None = None, silencio: float | None = None):
         self.inicio = time.monotonic() if inicio is None else inicio
+        self.silencio = silencio  # el silencio que cerró esta frase, si no fue `silencio_fin_s` (corte rápido)
         self.etapas: dict[str, float] = {}
         self.hitos: dict[str, float] = {}
         self._lock = threading.Lock()
@@ -116,6 +117,8 @@ class Tiempos:
 
 
 def medir(crono: Cronometro, tipo: str, silencio_s: float) -> dict:
+    if crono.silencio is not None:
+        silencio_s = crono.silencio
     medida = {"hora": datetime.now().isoformat(timespec="seconds"), "tipo": tipo, "silencio": silencio_s}
     medida |= {k: round(v, 3) for k, v in crono.etapas.items()}
     medida |= {k: round(v, 3) for k, v in crono.hitos.items()}

@@ -10,6 +10,7 @@ no_son_llamada = []               # programas que usan el micrófono sin ser lla
 
 [segmentacion]
 silencio_fin_s = 0.9              # corto: responde rápido (súbelo si te corta a mitad de frase)
+corte_rapido_s = 0.5              # si la frase ya se ve terminada («¿qué es un byte?»), corta a este silencio (0 = nunca)
 trozo_s = 30.0
 
 [whisper]

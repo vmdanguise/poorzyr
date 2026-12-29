@@ -101,6 +101,9 @@ class Config:
     relleno_tarde_s: float = 8.0
     relleno_frases: tuple[str, ...] = ()
     relleno_tardando: tuple[str, ...] = ()
+    # Mejora 5: tras este silencio, si la frase ya se ve completa («¿…?», «abrí Blender.») se corta sin esperar
+    # `silencio_fin_s` (0 = siempre esperar).
+    corte_rapido_s: float = 0.0
 
 
 def _ruta(texto: str) -> Path:
@@ -131,6 +134,7 @@ def cargar(ruta: Path = RAIZ / "config.toml") -> Config:
         empezar_silenciado=microfono["empezar_silenciado"],
         silencio_fin_s=float(segmentacion["silencio_fin_s"]),
         trozo_s=float(segmentacion["trozo_s"]),
+        corte_rapido_s=_corte_rapido(segmentacion),
         modelo=_ruta(whisper["modelo"]),
         modelo_vad=_ruta(whisper["modelo_vad"]),
         idioma=whisper["idioma"],
@@ -192,6 +196,12 @@ def cargar(ruta: Path = RAIZ / "config.toml") -> Config:
         relleno_frases=tuple(str(f) for f in voz.get("relleno_frases", ()) if str(f).strip()),
         relleno_tardando=tuple(str(f) for f in voz.get("relleno_tardando", ()) if str(f).strip()),
     )
+
+
+def _corte_rapido(segmentacion: dict) -> float:
+    """Sin la clave (configs viejas), 0,5 s. Si no es menor que silencio_fin_s, no sirve: 0."""
+    corte = float(segmentacion.get("corte_rapido_s", 0.5))
+    return corte if 0 < corte < float(segmentacion["silencio_fin_s"]) else 0.0
 
 
 def _antiinyeccion(seguridad: dict) -> str:
