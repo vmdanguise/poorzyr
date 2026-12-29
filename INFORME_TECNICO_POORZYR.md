@@ -242,7 +242,7 @@ De mayor a menor impacto. ✅ hecha · 🟡 en parte · ⬜ pendiente.
 | 14 | Cargar el oído al arrancar con una transcripción de prueba | ✅ ya lo hacía `Transcriptor` (1 s de silencio al cargar); ahora con test. Medido con Parakeet: la primera frase tarda lo mismo que las demás (~0,46 s); precalentar con voz en vez de silencio no mejora nada. Huella (~0,06 s) y VAD (<1 ms) tampoco tienen arranque lento |
 | 15 | `hilos` según la CPU | ✅ el instalador pone los núcleos físicos (hasta 8, dejando 2 hilos libres). Medido con Parakeet en un Ryzen 7 7730U (8 núcleos, 16 hilos), segundos por frase: 2 → 1,19 · 4 → 0,86 · 6 → ~0,76 · 8 → ~0,74 · 10 → ~0,75 · 16 → 2,39. Más que los núcleos físicos no acelera, y todos los hilos lo hacen 3 veces más lento |
 | 16 | Oído más chico en PCs débiles | 🟡 Whisper tiny en el menú; falta elegirlo solo según la RAM |
-| 17 | Huella de voz solo al inicio de la conversación | ⬜ |
+| 17 | Huella de voz solo al inicio de la conversación | ✅ de otra forma: la huella (~0,06 s) se mira en cada frase, pero en su propio hilo, mientras se transcribe el primer trozo. Gana lo mismo sin dejar de verificar la voz; nada se usa hasta saber que es el dueño. Con otra voz, solo ese primer trozo se transcribe de más |
 | 18 | Interfaz `consola` en PCs justas (~100 MB menos) | 🟡 existe; falta elegirla sola |
 | 19 | Reiniciar el chat cuando el historial crece mucho | 🟡 con Ollama, `turnos_memoria = 2` y 1024 tokens; falta en Orca |
 | 20 | Medir cada etapa y mostrarla con `--tiempos` | ✅ (`tiempos.py`, `registros\tiempos.jsonl`) |

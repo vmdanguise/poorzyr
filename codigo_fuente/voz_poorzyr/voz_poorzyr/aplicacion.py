@@ -18,6 +18,7 @@ import re
 import threading
 import time
 from collections.abc import Iterable
+from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -91,6 +92,7 @@ class Aplicacion:
         self._voz = voz
         self._antiataque = detector  # modelo opcional contra prompt injection (detector.py)
         self._verificador = verificador  # opcional: solo atiende la voz del dueño (huella_voz.py)
+        self._huellas = ThreadPoolExecutor(1, thread_name_prefix="huella") if verificador is not None else None
         self.candado = candado  # opcional: clave de administración (clave.py)
         # Junto al registro: en los tests, cada uno en su carpeta temporal.
         self._acciones = Acciones(registro.parent / "acciones.jsonl")
@@ -230,17 +232,20 @@ class Aplicacion:
     def _transcribir(self) -> None:
         trozos: list[str] = []
         dueno: bool | None = None  # la huella se mira una vez por frase
+        huella: Future | None = None  # mejora 17: se mira mientras se transcribe el primer trozo
         medidos: list[tuple[str, float, float]] = []  # (etapa, empieza, termina): el reloj arranca en el FinFrase
         adelantado: tuple[tuple, str] | None = None  # ((frase, marca), texto) de la última Pausa
         while (evento := self._eventos.get()) is not None:
             self.ocupado = True
             if isinstance(evento, (Trozo, Pausa)):
-                if dueno is None:
-                    dueno = self._dueno(evento.audio, medidos)
-                if not dueno:
+                if huella is None:
+                    huella = self._mirar_dueno(evento.audio, medidos)
+                if dueno is None and huella.done():
+                    dueno = huella.result()
+                if dueno is False or trozos[:1] == [OTRA_VOZ]:
                     if isinstance(evento, Trozo):  # otra voz: se descarta sin transcribirla (ahorra CPU)
                         trozos = [OTRA_VOZ]
-                elif trozos[:1] != [OTRA_VOZ]:
+                else:
                     clave = (evento.frase, evento.marca)
                     if isinstance(evento, Trozo) and adelantado and adelantado[0] == clave:
                         texto = adelantado[1]  # el mismo audio que la Pausa: ya está transcripto
@@ -248,30 +253,43 @@ class Aplicacion:
                         empieza = time.monotonic()
                         texto = self._transcribir_trozo(evento, previo=trozos[-1] if trozos else "")
                         medidos.append(("oido", empieza, time.monotonic()))
-                    adelantado = (clave, texto) if isinstance(evento, Pausa) else None
-                    if isinstance(evento, Trozo):
-                        if not es_invento(texto):
-                            trozos.append(texto)
-                            _mostrar(f"… {texto}")
-                    elif self._cortar_si_termino(evento, trozos + ([] if es_invento(texto) else [texto]), medidos):
-                        trozos, dueno, medidos, adelantado = [], None, [], None
+                    if dueno is None:
+                        dueno = huella.result()  # nada se usa antes de saber que es el dueño
+                    if not dueno:
+                        if isinstance(evento, Trozo):
+                            trozos = [OTRA_VOZ]
+                    else:
+                        adelantado = (clave, texto) if isinstance(evento, Pausa) else None
+                        if isinstance(evento, Trozo):
+                            if not es_invento(texto):
+                                trozos.append(texto)
+                                _mostrar(f"… {texto}")
+                        elif self._cortar_si_termino(evento, trozos + ([] if es_invento(texto) else [texto]), medidos):
+                            trozos, dueno, huella, medidos, adelantado = [], None, None, [], None
             else:
                 if trozos[:1] == [OTRA_VOZ]:
                     self._anunciar(Resultado("ignorado", "(otra voz)", "no es la voz registrada: ignorado sin transcribir"))
                 elif trozos:
                     crono = _cronometro(evento.momento, medidos)
                     self._terminar_frase(corregir(unir_trozos(trozos), self._config.correcciones), crono)
-                trozos, dueno, medidos, adelantado = [], None, [], None
+                trozos, dueno, huella, medidos, adelantado = [], None, None, [], None
             self.ocupado = False
 
-    def _dueno(self, audio: np.ndarray, medidos: list) -> bool:
+    def _mirar_dueno(self, audio: np.ndarray, medidos: list) -> Future:
+        """La huella corre en su hilo, a la vez que el oído transcribe: no suma su tiempo a la espera."""
         if self._verificador is None:
-            return True
-        empieza = time.monotonic()
-        try:
-            return self._es_el_dueno(audio)
-        finally:
-            medidos.append(("huella", empieza, time.monotonic()))
+            listo: Future = Future()
+            listo.set_result(True)
+            return listo
+
+        def mirar() -> bool:
+            empieza = time.monotonic()
+            try:
+                return self._es_el_dueno(audio)
+            finally:
+                medidos.append(("huella", empieza, time.monotonic()))
+
+        return self._huellas.submit(mirar)
 
     def _cortar_si_termino(self, pausa: Pausa, trozos: list[str], medidos: list) -> bool:
         """Mejora 5: callaste un momento y la frase ya se ve completa («Rayita, ¿qué es un byte?»): se atiende

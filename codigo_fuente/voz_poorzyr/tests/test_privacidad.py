@@ -163,18 +163,42 @@ class OidoFalso(SinOido):
         return "POORZYR, abre Maya." if audio.mean() > 0 else "POORZYR, borra todo."
 
 
-def _hablar(app, valor):
-    app._eventos.put(Trozo(1, np.full(16000, valor, np.float32)))
+def _hablar(app, valor, trozos=1):
+    for _ in range(trozos):
+        app._eventos.put(Trozo(1, np.full(16000, valor, np.float32)))
     app._eventos.put(FinFrase(1))
     app._eventos.put(None)
     app._transcribir()
 
 
-def test_otra_voz_se_ignora_sin_transcribir(tmp_path):
+def test_otra_voz_se_ignora_y_deja_de_transcribirse(tmp_path):
+    """Mejora 17: el primer trozo se transcribe mientras se mira la huella; los siguientes de otra voz, ya no."""
     cerebro, oido, verificador = CerebroFalso(), OidoFalso(), VerificadorFalso()
     app = Aplicacion(CONFIG, oido, cerebro, tmp_path / "r.jsonl", voz=VozFalsa(), verificador=verificador)
-    _hablar(app, -0.1)
-    assert cerebro.recibidos == [] and oido.transcritos == 0 and app.ultimo.tipo == "ignorado"
+    _hablar(app, -0.1, trozos=3)
+    assert cerebro.recibidos == [] and oido.transcritos <= 1 and app.ultimo.tipo == "ignorado"
+    assert verificador.llamadas == 1
+
+
+def test_la_huella_se_mira_mientras_se_transcribe(tmp_path):
+    import threading
+
+    a_la_vez = threading.Barrier(2, timeout=2)  # si no corrieran juntos, la barrera vence y falla
+
+    class OidoLento(OidoFalso):
+        def transcribir(self, audio, previo):
+            a_la_vez.wait()
+            return super().transcribir(audio, previo)
+
+    class VerificadorLento(VerificadorFalso):
+        def es_el_dueno(self, audio):
+            a_la_vez.wait()
+            return super().es_el_dueno(audio)
+
+    cerebro = CerebroFalso()
+    app = Aplicacion(CONFIG, OidoLento(), cerebro, tmp_path / "r.jsonl", voz=VozFalsa(), verificador=VerificadorLento())
+    _hablar(app, 0.1)
+    assert cerebro.recibidos == ["POORZYR, abre Maya."]
 
 
 def test_la_voz_del_dueno_pasa(tmp_path):
