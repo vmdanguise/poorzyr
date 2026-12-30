@@ -41,6 +41,16 @@ Con `exigir_nombre = true` (sección `[escucha]`):
 - **En llamada** (`[microfono] detectar_llamadas`): cada 2 s mira qué programas graban el micrófono (WASAPI). Si hay
   alguno, se calla y descarta lo que oye hasta que termine. `no_son_llamada = ["obs64.exe"]` excluye programas.
 
+## Mientras espera al bot
+
+Sigue escuchando: los pedidos nuevos hacen cola y se atienden de a uno, en orden (en pantalla sale «[en cola]»).
+
+- Para que entre un pedido, decí el nombre. Sin nombre solo entra si el modo activo ya estaba abierto al decirlo.
+- «Para» mientras piensa: no dice esa respuesta (queda escrita). Lo que el bot esté haciendo sigue, y la cola también.
+- Un «confirmo» dicho antes de que haga la pregunta no la confirma.
+- Si estás a mitad de una frase, espera a que termines antes de hablar (hasta 30 s).
+- Con parlantes, lo que digas **mientras suena su voz** no se oye.
+
 ## Interrumpir: auriculares o parlantes
 
 Con `[voz] interrumpir = true` habla en otro hilo, frase por frase. El botón debajo de la ✕ de la ventanita elige el

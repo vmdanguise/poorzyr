@@ -100,6 +100,8 @@ PENDIENTE_POORZYR.md              Lo que falta de la 0.4.0
 8. Se ocultan los datos personales, se agrega la memoria, se elige el modelo y se envía al cerebro.
 9. Cada frase de `VOZ:` se dice apenas el bot la completa; el `TEXTO:` queda solo por escrito. Con auriculares sigue escuchando mientras habla («para» o el nombre la cortan); con parlantes pausa el micrófono. Lo elige el botón de la ventanita.
 
+La escucha no se frena mientras se espera al bot: un hilo recibe el audio, otro transcribe y otro atiende los pedidos de a uno, en orden (en `tiempos.jsonl`, la etapa `cola` es la espera al pedido anterior).
+
 ## 4. Requisitos de software
 
 | Componente | Versión |

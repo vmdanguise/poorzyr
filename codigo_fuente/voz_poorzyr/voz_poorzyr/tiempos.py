@@ -21,6 +21,7 @@ ETAPAS = {
     "antes": "oído mientras hablabas",
     "huella": "huella de voz",
     "oido": "oído tras callar",
+    "cola": "espera al pedido anterior",
     "guardia": "guardia",
     "local": "respuesta al instante",
     "cache": "pregunta repetida (sin modelo)",

@@ -55,6 +55,14 @@ _SAPI_ABIERTO = (
     " try { $s.Speak($l) } catch { }; [Console]::Out.WriteLine('fin'); [Console]::Out.Flush() }"
 )
 _ESPERA_MAXIMA = 180  # segundos: si la voz se cuelga, se la cierra
+ESPERA_A_QUE_TERMINES_S = 30  # tope: un ruido continuo no la deja muda
+
+
+def _esperar_que_termines(te_oigo, seguir=lambda: True) -> None:
+    """No empieza a hablar en medio de una frase tuya: con parlantes el micrófono se pausa y se perdería."""
+    fin = time.monotonic() + ESPERA_A_QUE_TERMINES_S
+    while te_oigo is not None and te_oigo() and seguir() and time.monotonic() < fin:
+        time.sleep(0.05)
 
 
 def para_decir(texto: str) -> str:
@@ -258,6 +266,7 @@ class Interrumpible:
         self._pendientes = 0
         self.diciendo = ""  # lo que suena ahora: si se oye el nombre ahí, es su propio eco
         self.callo_en = 0.0  # time.monotonic() del final de la última frase dicha
+        self.te_oigo = None  # lo pone la aplicación: ¿hay una frase tuya a medias?
         self.auriculares = _leer_auriculares(preferencias, auriculares)
         threading.Thread(target=self._hablar, name="voz", daemon=True).start()
 
@@ -295,6 +304,7 @@ class Interrumpible:
             turno, texto, al_empezar = self._cola.get()
             pausa = self._microfono is not None and not self.auriculares
             try:
+                _esperar_que_termines(self.te_oigo, lambda: turno == self._turno)
                 if turno == self._turno:
                     self.diciendo = texto
                     if pausa:
@@ -330,8 +340,10 @@ class ConMicrofonoPausado:
 
     def __init__(self, voz, microfono):
         self._voz, self._microfono = voz, microfono
+        self.te_oigo = None
 
     def decir(self, texto: str) -> None:
+        _esperar_que_termines(self.te_oigo)
         self._microfono.pausado = True
         try:
             self._voz.decir(texto)

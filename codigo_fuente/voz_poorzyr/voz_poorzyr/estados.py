@@ -31,7 +31,7 @@ def vista_actual(app, microfono, ahora: float) -> Vista:
         return Vista("EN LLAMADA · NO ESCUCHO", GRIS, ojos="cerrados")
     if getattr(app, "bloqueado", False):
         return Vista(f"BLOQUEADO · DI «{nombre}, CLAVE …»", NARANJA, ojos="cerrados")
-    if getattr(microfono, "pausado", False) or getattr(app, "hablando", False):
+    if getattr(microfono, "pausado", False) or (getattr(app, "hablando", False) and not app.en_frase):
         return Vista("RESPONDIENDO EN VOZ ALTA", VERDE, ojos="felices")
     if app.en_frase:
         restante = app.segundos_para_cerrar / app.segundos_silencio_fin

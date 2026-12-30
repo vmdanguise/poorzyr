@@ -5,6 +5,8 @@ Dos modos de escucha (con `exigir_nombre = true`):
 - Activo: al oír «NOMBRE, …» transcribe, revisa el pedido, lo ejecuta (Orca u Ollama) y responde.
   Después de responder, durante `activo_s` segundos se le sigue hablando sin repetir el nombre;
   «chau» o «eso es todo» lo vuelven a pasivo antes.
+Tres hilos: uno recibe el audio, otro transcribe y otro atiende los pedidos, de a uno y en orden. Así se sigue
+escuchando mientras se espera al bot: lo nuevo queda en cola y no se mezcla con la respuesta en curso.
 Mientras hay una llamada (otro programa usa el micrófono) no escucha ni habla. Con clave (`candado`),
 bloqueado solo atiende «NOMBRE, clave …».
 """
@@ -68,6 +70,7 @@ class _Pendiente:
     texto: str
     vence: float
     sugerencia: str = ""
+    desde: float = field(default_factory=time.monotonic)  # lo dicho antes no la contesta
 
 
 @dataclass(frozen=True)
@@ -76,6 +79,7 @@ class _PreguntaModelo:
     eleccion: modelos.Eleccion
     confirmado: bool
     vence: float
+    desde: float = field(default_factory=time.monotonic)
 
 
 class Aplicacion:
@@ -129,10 +133,24 @@ class Aplicacion:
         self._tipo: str | None = None  # el último Resultado del pedido en curso (para los tiempos)
         # Estado que muestra la interfaz.
         self.segundos_silencio_fin = config.silencio_fin_s
-        self.ocupado = False
+        # Frases que esperan turno. None = sin hilo que atienda (--texto): se atienden en el acto.
+        self._cola: queue.SimpleQueue[tuple[str, Cronometro, bool, float] | None] | None = None
+        self._sin_atender = 0
+        self._contando = threading.Lock()
+        self._oyendo = False
+        self._atendiendo = False
+        self._mudo = self._hablo = False  # del pedido en curso: lo callaron / ya se encargó algo a la voz
+        self._turno_voz = threading.RLock()
+        self._encima: dict[int, str] = {}  # frase -> lo que ella decía mientras tanto (puede ser su propia voz)
+        if hasattr(voz, "te_oigo"):
+            voz.te_oigo = lambda: self.en_frase and self._segmentador.frase not in self._encima
         self.respondiendo = False
         self.ultimo: Resultado | None = None
         self.cuadro = np.zeros(MUESTRAS_CUADRO, np.float32)  # último audio recibido
+
+    @property
+    def ocupado(self) -> bool:
+        return self._oyendo or self._sin_atender > 0
 
     @property
     def en_llamada(self) -> bool:
@@ -212,7 +230,7 @@ class Aplicacion:
         self._cerrando.set()
 
     def ejecutar(self, cuadros: Iterable[np.ndarray]) -> None:
-        """Procesa audio hasta que se acabe `cuadros`. Transcribe en otro hilo para no perder voz."""
+        """Procesa audio hasta que se acabe `cuadros`. Transcribe y atiende en otros hilos para no perder voz."""
         hilo = threading.Thread(target=self._transcribir, name="transcriptor", daemon=True)
         hilo.start()
         try:
@@ -221,6 +239,8 @@ class Aplicacion:
                 voz = self._detector.hay_voz(self._transcriptor.probabilidad_voz(cuadro))
                 with self._segmentando:
                     eventos = self._segmentador.procesar(cuadro, voz)
+                if voz:
+                    self._anotar_si_habla_encima()
                 for evento in eventos:
                     self._eventos.put(evento)
             with self._segmentando:
@@ -231,14 +251,54 @@ class Aplicacion:
             self._eventos.put(None)
             hilo.join()
 
+    def _anotar_si_habla_encima(self) -> None:
+        """¿Suena su voz mientras se oye la frase? Se anota ahora, no cuando le toque atenderse."""
+        if not getattr(self._voz, "escucha_mientras_habla", True) or not (diciendo := self._sonando()):
+            return
+        frase = self._segmentador.frase
+        previo = self._encima.get(frase, "")  # el otro hilo puede sacarlo en cualquier momento
+        if diciendo not in previo:
+            self._encima[frase] = f"{previo} {diciendo}".strip()
+
+    def _sonando(self) -> str:
+        """Lo que se está oyendo por la salida ("" si nada; los ruiditos de relleno no cuentan)."""
+        if not self.hablando:
+            return ""
+        diciendo = getattr(self._voz, "diciendo", "")
+        return "" if diciendo.startswith(SONIDO) else diciendo
+
     def _transcribir(self) -> None:
+        self._cola = queue.SimpleQueue()
+        hilo = threading.Thread(target=self._atender_en_orden, args=(self._cola,), name="pedidos", daemon=True)
+        hilo.start()
+        try:
+            self._oir()
+        finally:
+            self._cola.put(None)
+            hilo.join()
+            self._cola = None
+
+    def _atender_en_orden(self, cola: queue.SimpleQueue) -> None:
+        while (pedido := cola.get()) is not None:
+            texto, crono, activo, encolado = pedido
+            if encolado:
+                crono.sumar("cola", time.monotonic() - encolado)
+            try:
+                self._despachar(texto, crono, activo)
+            except Exception as error:  # un pedido que falla no deja sin atender a los siguientes
+                _mostrar(f"[error] No pude atender un pedido: {error}")
+            finally:
+                with self._contando:
+                    self._sin_atender -= 1
+
+    def _oir(self) -> None:
         trozos: list[str] = []
         dueno: bool | None = None  # la huella se mira una vez por frase
         huella: Future | None = None  # mejora 17: se mira mientras se transcribe el primer trozo
         medidos: list[tuple[str, float, float]] = []  # (etapa, empieza, termina): el reloj arranca en el FinFrase
         adelantado: tuple[tuple, str] | None = None  # ((frase, marca), texto) de la última Pausa
         while (evento := self._eventos.get()) is not None:
-            self.ocupado = True
+            self._oyendo = True
             if isinstance(evento, (Trozo, Pausa)):
                 if huella is None:
                     huella = self._mirar_dueno(evento.audio, medidos)
@@ -273,9 +333,11 @@ class Aplicacion:
                     self._anunciar(Resultado("ignorado", "(otra voz)", "no es la voz registrada: ignorado sin transcribir"))
                 elif trozos:
                     crono = _cronometro(evento.momento, medidos)
-                    self._terminar_frase(corregir(unir_trozos(trozos), self._config.correcciones), crono)
+                    self._terminar_frase(corregir(unir_trozos(trozos), self._config.correcciones), crono,
+                                         self._encima.get(evento.frase, ""))
+                self._encima.pop(evento.frase, None)
                 trozos, dueno, huella, medidos, adelantado = [], None, None, [], None
-            self.ocupado = False
+            self._oyendo = False
 
     def _mirar_dueno(self, audio: np.ndarray, medidos: list) -> Future:
         """La huella corre en su hilo, a la vez que el oído transcribe: no suma su tiempo a la espera."""
@@ -304,7 +366,8 @@ class Aplicacion:
             return False
         # En modo pasivo, sin el nombre todavía puede venir «…Rayita, abrí Houdini»: se espera.
         if self._config.exigir_nombre and desde_nombre(texto, nombre, alias) is None \
-                and not self.en_modo_activo and not (self.hablando and pide_callar(texto, nombre, alias)):
+                and not self.en_modo_activo \
+                and not ((self.hablando or self._atendiendo) and pide_callar(texto, nombre, alias)):
             return False
         with self._segmentando:
             if not self._segmentador.cortar(pausa.frase, pausa.marca):
@@ -312,7 +375,7 @@ class Aplicacion:
         _mostrar(f"… {trozos[-1]}")
         crono = _cronometro(pausa.momento, medidos)
         crono.silencio = self._config.corte_rapido_s
-        self._terminar_frase(texto, crono)
+        self._terminar_frase(texto, crono, self._encima.pop(pausa.frase, ""))
         return True
 
     def _es_el_dueno(self, audio: np.ndarray) -> bool:
@@ -331,25 +394,54 @@ class Aplicacion:
 
     # --- Modo pasivo / activo ---
 
-    def _terminar_frase(self, texto: str, crono: Cronometro | None = None) -> None:
-        self._crono, self._tipo = crono or Cronometro(), None
+    def _terminar_frase(self, texto: str, crono: Cronometro | None = None, encima: str | None = None) -> None:
+        """Una frase recién oída: lo que la hace callar actúa ya; los pedidos esperan su turno.
+
+        `encima` es lo que ella decía mientras se oía la frase ("" = nada; None = lo que suene ahora).
+        """
+        crono = crono or Cronometro()
+        if self.en_llamada:
+            _mostrar("[llamada] frase descartada: estás en una llamada")
+            return
+        if encima is None:
+            encima = self._sonando() if getattr(self._voz, "escucha_mientras_habla", True) else ""
+        if not self._es_para_atender(texto, encima):
+            return
+        activo = self.en_modo_activo  # el de cuando se oyó: una charla en cola no se vuelve pedido al responder
+        if self._sin_atender and not activo and self._config.exigir_nombre and TROZO_FALLIDO not in texto \
+                and desde_nombre(texto, self._config.nombre, self._config.alias) is None:
+            _mostrar(f"» {texto}\n           [modo pasivo: no empieza por {self._config.nombre}]")
+            return
+        if self._cola is None:
+            self._despachar(texto, crono, activo)
+            return
+        with self._contando:
+            encolado = time.monotonic() if self._sin_atender else 0.0
+            self._sin_atender += 1
+        if encolado:
+            _mostrar(f"[en cola] «{_sin_clave(texto)}»: se atiende al terminar lo anterior")
+        self._cola.put((texto, crono, activo, encolado))
+
+    def _despachar(self, texto: str, crono: Cronometro, activo: bool) -> None:
+        self._crono, self._tipo = crono, None
+        with self._turno_voz:
+            self._mudo = self._hablo = False
+            self._atendiendo = True
         try:
-            self._atender(texto)
+            self._atender(texto, activo)
         finally:
+            self._atendiendo = False
             self._crono.hito("fin")
             if self._tipo not in (None, "ignorado"):  # lo del modo pasivo no se mide: no iba para el bot
                 tipo = self._tipo
                 # Si la primera frase todavía espera turno en la voz, se informa cuando suene (o la callen).
                 self._crono.al_terminar(lambda c: self.tiempos.informar(c, tipo))
 
-    def _atender(self, texto: str) -> None:
+    def _atender(self, texto: str, activo: bool) -> None:
         if self.en_llamada:
             _mostrar("[llamada] frase descartada: estás en una llamada")
             return
-        # Con parlantes el micrófono está pausado mientras habla: lo que llega es de antes y se atiende normal.
-        if self.hablando and getattr(self._voz, "escucha_mientras_habla", True) and not self._interrumpir(texto):
-            return
-        activo = self.en_modo_activo
+        activo = activo and self._activo_desde is not None  # un «chau» anterior en la cola ya lo cerró
         if self._config.exigir_nombre:
             nombrado = desde_nombre(texto, self._config.nombre, self._config.alias)
             if nombrado is None and (not activo or TROZO_FALLIDO in texto):
@@ -372,7 +464,7 @@ class Aplicacion:
         dicha = _CLAVE.match(limpiar_pedido(texto, self._config.nombre))
         if dicha:
             mensaje = self.candado.abrir(dicha.group("clave"))
-            oculto = _CLAVE_DICHA.sub(r"\1•••", texto)
+            oculto = _sin_clave(texto)
             self._anunciar(Resultado("candado" if self.bloqueado else "respondido", oculto, mensaje))
             self._acciones.anotar("clave", "clave dicha", mensaje)  # nunca la clave
             self._decir(mensaje if self.bloqueado else "Listo, desbloqueado. ¿Qué necesitás?")
@@ -386,45 +478,71 @@ class Aplicacion:
         self._decir(f"Necesito la clave. Decí {nombre}, clave, y la clave.")
         return False
 
-    def _interrumpir(self, texto: str) -> bool:
-        """Se oyó algo mientras habla. «NOMBRE» (en cualquier parte) o «para/basta/callate» la cortan.
-
-        Devuelve True si además hay un pedido nuevo que atender («Rayita, mejor abrí Blender»).
-        Lo demás (su propio eco, ruido, otra gente) se descarta sin responder.
+    def _es_para_atender(self, texto: str, encima: str) -> bool:
+        """«para/basta/callate» la calla mientras habla o piensa. Lo oído mientras sonaba su voz solo cuenta si la
+        nombra: lo demás (su propio eco, ruido, otra gente) se descarta sin responder.
         """
         nombre, alias = self._config.nombre, self._config.alias
-        callar = pide_callar(texto, nombre, alias)
-        if not callar and (not nombra(texto, nombre, alias) or self._es_eco(texto)):
-            _mostrar(f"[voz] mientras hablaba: «{texto}» (ignorado)")
+        # Con parlantes, un «para» que llega con la voz sonando es de antes: no la corta, salvo que esté pensando.
+        suena = self.hablando and getattr(self._voz, "escucha_mientras_habla", True)
+        if (encima or suena or self._atendiendo) and pide_callar(texto, nombre, alias):
+            self._silenciar(tambien_lo_pensado=True)
+            self.ultimo = Resultado("callado", texto, "me callé")
+            _mostrar(f"» {texto}\n           [me callé]")
             return False
-        self._voz.callar()
-        if self._relleno is not None:
-            self._relleno.parar()
-        if callar:
-            self._anunciar(Resultado("callado", texto, "me callé"))
+        if not encima:
+            return True
+        if not nombra(texto, nombre, alias) or self._es_eco(texto, encima):
+            _mostrar(f"[voz] mientras hablaba: «{_sin_clave(texto)}» (ignorado)")
             return False
+        self._silenciar()
         return True
 
-    def _es_eco(self, texto: str) -> bool:
+    def _silenciar(self, tambien_lo_pensado: bool = False) -> None:
+        """Corta la voz. Si ya estaba diciendo el pedido en curso, no dice el resto. Con «para», si no sonaba nada,
+        tampoco dirá la respuesta que todavía está pensando.
+        """
+        with self._turno_voz:
+            if self._atendiendo and (self._hablo or (tambien_lo_pensado and not self._sonando())):
+                self._mudo = True
+            if self._relleno is not None:
+                self._relleno.parar()
+            if hasattr(self._voz, "callar"):
+                self._voz.callar()
+
+    def _es_eco(self, texto: str, dicho: str) -> bool:
         """¿Lo oído es lo que ella misma está diciendo? (p. ej. «…di POORZYR, confirmo» por los parlantes)."""
-        diciendo = {sin_tildes(p) for p in re.findall(r"\w+", getattr(self._voz, "diciendo", ""))}
+        dicho = f"{dicho} {getattr(self._voz, 'diciendo', '')}"
+        diciendo = {sin_tildes(p) for p in re.findall(r"\w+", dicho)}
         oido = [sin_tildes(p) for p in re.findall(r"\w+", texto)]
         return bool(oido) and sum(p in diciendo for p in oido) >= 0.6 * len(oido)
 
     def _modo_activo(self, texto: str) -> None:
-        pregunta, self._pregunta_modelo = self._pregunta_modelo, None
-        if pregunta and time.monotonic() <= pregunta.vence:
+        oido = self._crono.inicio
+        # Lo que se dijo antes de una pregunta (esperaba en la cola) no la contesta ni la cancela.
+        pregunta, pendiente = self._pregunta_modelo, self._pendiente
+        antes = [p for p in (pregunta, pendiente) if p and oido < p.desde]
+        if antes and (guardia.es_confirmacion(texto, self._config.nombre)
+                      or (pendiente in antes and guardia.pide_otra_forma(texto, self._config.nombre))
+                      or (pregunta in antes and modelos.cambiar_eleccion(texto, self._config.nombre, pregunta.eleccion))):
+            _mostrar(f"[en cola] «{texto}»: lo dijiste antes de la pregunta, no la confirma")
+            return
+        pregunta, pendiente = (None if p in antes else p for p in (pregunta, pendiente))
+        if pregunta:
+            self._pregunta_modelo = None
+        if pregunta and oido <= pregunta.vence:
             eleccion = modelos.cambiar_eleccion(texto, self._config.nombre, pregunta.eleccion)
             if eleccion is not None:
                 self._ejecutar_pedido(pregunta.texto, pregunta.confirmado, eleccion)
                 return
             _mostrar("[modelo] no era una respuesta a la pregunta: el pedido anterior quedó cancelado")
 
-        pendiente, self._pendiente = self._pendiente, None
+        if pendiente:
+            self._pendiente = None
         confirma = pendiente and guardia.es_confirmacion(texto, self._config.nombre)
         otra_forma = pendiente and pendiente.sugerencia and guardia.pide_otra_forma(texto, self._config.nombre)
         if confirma or otra_forma:
-            if time.monotonic() > pendiente.vence:
+            if oido > pendiente.vence:
                 self._anunciar(Resultado("error", texto, "la confirmación llegó tarde: repite el pedido"))
                 self._decir("Pasó demasiado tiempo. Repite el pedido, por favor.")
             elif otra_forma:
@@ -645,8 +763,11 @@ class Aplicacion:
         crono = self._crono
         try:
             if self._voz_avisa:  # Interrumpible habla en otro hilo: avisa cuando empieza a sonar de verdad
-                self._voz.decir(texto, al_empezar=crono.esperar_voz())
-            else:
+                with self._turno_voz:  # que no se encargue una frase justo después de que la callaron
+                    if not self._mudo:
+                        self._hablo = True
+                        self._voz.decir(texto, al_empezar=crono.esperar_voz())
+            elif not self._mudo:
                 crono.hito("primera_voz")
                 self._voz.decir(texto)
         except Exception as error:  # sin voz se sigue escuchando
@@ -654,7 +775,8 @@ class Aplicacion:
 
     def _decir_relleno(self, frase: str) -> None:
         """No cuenta como «primera frase dicha»: los tiempos miden aparte cuándo sonó el relleno."""
-        if self._cerrando.is_set() or self.en_llamada:
+        # Nada de ruiditos encima de lo que estás diciendo o de la respuesta anterior.
+        if self._cerrando.is_set() or self.en_llamada or self.en_frase or self.hablando or self._mudo:
             return
         crono = self._crono
         _mostrar(f"[pensando] {frase.removeprefix(SONIDO)}")
@@ -682,6 +804,10 @@ class Aplicacion:
         self._registro.parent.mkdir(parents=True, exist_ok=True)
         with self._registro.open("a", encoding="utf-8") as archivo:
             archivo.write(json.dumps(linea, ensure_ascii=False) + "\n")
+
+
+def _sin_clave(texto: str) -> str:
+    return _CLAVE_DICHA.sub(r"\1•••", texto)
 
 
 def _cronometro(inicio: float, medidos: list[tuple[str, float, float]]) -> Cronometro:
