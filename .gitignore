@@ -10,4 +10,5 @@ registros/
 *.gguf
 *.onnx
 *.wav
+!codigo_fuente/voz_poorzyr/voz_poorzyr/sonidos/*.wav
 DOCUMENTACION_NEREA.pdf
