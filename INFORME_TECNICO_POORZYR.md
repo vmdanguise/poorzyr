@@ -1,6 +1,6 @@
 # Informe técnico: POORZYR
 
-Fecha: 28/12/2026 (versión 0.4.0). Documento para instalar y replicar POORZYR en otra PC.
+Fecha: 30/12/2026 (versión 0.5.0). Documento para instalar y replicar POORZYR en otra PC.
 
 ## 1. Qué es POORZYR
 
@@ -16,7 +16,7 @@ Reemplaza a VALZYR (GPU, holograma y Supertonic), que se quitó del repositorio 
 | Cerebro | Ollama (Qwen, DeepSeek…) u Orca (Claude: Haiku, Sonnet, Opus) | Ollama sí; Orca no |
 | Voz (texto a voz) | Voz de Windows (SAPI), p. ej. «Raúl»; o ninguna | **Sí** |
 | Interfaz | Círculo de estado o Rayita animado (QPainter), o consola | **Sí** |
-| Arranque con Orca | Plugin `plugin_orca\poorzyr` (0.4.0) | **Sí** |
+| Arranque con Orca | Plugin `plugin_orca\poorzyr` (0.5.0) | **Sí** |
 
 El audio se procesa en memoria: no se guarda ni sale de la PC. Al cerebro solo llega texto, con los datos personales ocultos.
 
